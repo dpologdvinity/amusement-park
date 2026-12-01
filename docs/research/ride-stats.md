@@ -30,7 +30,7 @@ Six Flags New England's "Superman" is a different layout, so don't use it as a r
 | Max g | not published | not published | Unknown. Hypers of this class typically reach about 3.5–4.5 g at valleys and helices (general knowledge, not ride-specific). |
 | Capacity | — | 1,100 riders/h | — |
 
-Sanity check: a frictionless drop of 62.5 m gives √(2·9.81·62.5) = 35.0 m/s (78 mph). The published 73 mph (32.6 m/s) implies losses of about 7% of the drop energy to friction and drag, which is plausible.
+Sanity check: a frictionless drop of 62.5 m gives √(2·9.81·62.5) = 35.0 m/s (78 mph). The published 73 mph (32.6 m/s) is a ~7% speed loss, which means about 1 − (32.6/35.0)² ≈ 13% of the drop energy was lost to friction, drag, and the train never dropping as a whole the full 62.5 m. That is plausible.
 
 ## Train
 
