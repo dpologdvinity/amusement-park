@@ -1,0 +1,33 @@
+# Build output
+build/
+dist/
+out/
+*.o
+*.obj
+*.a
+*.so
+*.wasm
+compile_commands.json
+.cache/
+
+# JavaScript
+node_modules/
+
+# Python (research scripts)
+.venv/
+__pycache__/
+
+# Raw research media (large, copyrighted; never commit)
+docs/research/raw/
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
