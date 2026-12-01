@@ -97,7 +97,7 @@ ride run in any browser with nothing to install. Emscripten isn't installed yet,
 - **Elevation profile:** an authored file `data/ride-of-steel/profile.json` of control points
   `z(s_h)` keyed by horizontal arc length, interpolated C2-smooth. Fixed anchors: lift crest
   **63.4 m (208 ft)** above station grade (my call; RCDB-MD says 197 ft, while Wikipedia and RCDB-DL say 208 ft), drop
-  depth **62.5 m (205 ft)** so the drop bottom is about 0.9 m below station grade, and a
+  depth **62.5 m (205 ft)** so the drop bottom rail sits about 0.9 m above station grade, and a
   maximum drop angle of **68°**. Hill heights aren't published. They are authored and then
   tuned (section 7) so the element timing matches the video.
 - **Banking is computed by physics, not authored by eye.** This is how real coasters are
