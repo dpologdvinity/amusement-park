@@ -34,7 +34,8 @@ class Track {
     /// @param samples Uniformly spaced samples with `samples[0].s == 0`; sample k sits at
     /// k*spacing.
     /// @param length Total loop length; must equal `samples.size() * spacing` (closed loop).
-    /// @throws std::invalid_argument on fewer than 4 samples, non-uniform spacing (> 1e-9),
+    /// @throws std::invalid_argument on fewer than 4 samples, any non-finite length or sample
+    ///         value, non-uniform spacing (> 1e-9),
     ///         `samples[0].s != 0`, or a length that does not close the loop.
     Track(std::vector<TrackSample> samples, double length);
 
@@ -42,11 +43,12 @@ class Track {
     [[nodiscard]] double spacing() const { return spacing_; }
     [[nodiscard]] const std::vector<TrackSample> &samples() const { return samples_; }
 
-    /// Map any `s` into [0, length).
+    /// Map any finite `s` into [0, length) (exact remainder).
+    /// @throws std::invalid_argument if @p arc is NaN or infinite.
     [[nodiscard]] double wrap(double arc) const;
 
-    /// Quintic Hermite evaluation at `s` (wrapped first). `d1` and `d2` are the derivatives of
-    /// the interpolant, so they are consistent with `pos`.
+    /// Quintic Hermite evaluation at `s` (wrapped first, so it throws like `wrap`). `d1` and `d2`
+    /// are the derivatives of the interpolant, so they are consistent with `pos`.
     [[nodiscard]] TrackPoint eval(double arc) const;
 
   private:

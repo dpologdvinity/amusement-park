@@ -3,6 +3,7 @@
  * @brief Unit tests for coaster::Track: construction checks, wrapping, and quintic Hermite eval.
  */
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <random>
 #include <stdexcept>
@@ -191,4 +192,66 @@ TEST_CASE("track: constructor rejects samples[0].s != 0") {
 TEST_CASE("track: constructor rejects a length that does not close the loop") {
     CHECK_THROWS_AS(Track(line_samples(8, 1.0), 9.0), std::invalid_argument);
     CHECK_NOTHROW(Track(line_samples(8, 1.0), 8.0));
+}
+
+TEST_CASE("track: wrap and eval reject non-finite s") {
+    const Track track = flat_circle(30.0);
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    CHECK_THROWS_AS((void)track.wrap(nan), std::invalid_argument);
+    CHECK_THROWS_AS((void)track.wrap(inf), std::invalid_argument);
+    CHECK_THROWS_AS((void)track.wrap(-inf), std::invalid_argument);
+    CHECK_THROWS_AS((void)track.eval(nan), std::invalid_argument);
+}
+
+TEST_CASE("track: wrap is the exact remainder even for huge s") {
+    const Track track = flat_circle(30.0);
+    const double length = track.length();
+    const double huge = (1e12 * length) + 0.3;
+    // fmod is exact for finite inputs, so it is the reference remainder.
+    CHECK(track.wrap(huge) == std::fmod(huge, length));
+    CHECK(track.wrap(-huge) == length - std::fmod(huge, length));
+}
+
+TEST_CASE("track: wrap keeps values just below the length and just below zero in range") {
+    const Track track = flat_circle(30.0);
+    const double length = track.length();
+    const double below = std::nextafter(length, 0.0);
+    CHECK(track.wrap(below) == below);
+    const double tiny_neg = track.wrap(-1e-300);
+    CHECK(tiny_neg >= 0.0);
+    CHECK(tiny_neg < length);
+}
+
+TEST_CASE("track: eval at a sample boundary returns the stored sample") {
+    const Track track = flat_circle(30.0);
+    for (const std::size_t idx : {std::size_t{1}, std::size_t{17}, track.samples().size() - 1}) {
+        const TrackSample &smp = track.samples()[idx];
+        const TrackPoint pnt = track.eval(smp.s);
+        CHECK(dist(pnt.pos, smp.pos) < 1e-12);
+        CHECK(dist(pnt.d1, smp.d1) < 1e-12);
+        CHECK(dist(pnt.d2, smp.d2) < 1e-12);
+    }
+}
+
+TEST_CASE("track: constructor rejects non-finite sample values") {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    SUBCASE("NaN arc length past the second sample") {
+        std::vector<TrackSample> samples = line_samples(8, 1.0);
+        samples[3].s = nan;
+        CHECK_THROWS_AS(Track(samples, 8.0), std::invalid_argument);
+    }
+    SUBCASE("NaN position") {
+        std::vector<TrackSample> samples = line_samples(8, 1.0);
+        samples[5].pos.y = nan;
+        CHECK_THROWS_AS(Track(samples, 8.0), std::invalid_argument);
+    }
+    SUBCASE("infinite up derivative") {
+        std::vector<TrackSample> samples = line_samples(8, 1.0);
+        samples[2].up_d2.z = std::numeric_limits<double>::infinity();
+        CHECK_THROWS_AS(Track(samples, 8.0), std::invalid_argument);
+    }
+    SUBCASE("NaN length") {
+        CHECK_THROWS_AS(Track(line_samples(8, 1.0), nan), std::invalid_argument);
+    }
 }
