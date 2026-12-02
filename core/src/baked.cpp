@@ -15,6 +15,9 @@
 
 namespace coaster {
 
+// Doubles are stored as their IEEE-754 bit patterns.
+static_assert(std::numeric_limits<double>::is_iec559, "baked format needs IEEE-754 doubles");
+
 namespace {
 
 constexpr std::array<std::uint8_t, 4> kMagic = {'R', 'T', 'R', 'K'};
@@ -107,6 +110,14 @@ class Reader {
     std::size_t pos_ = 0;
 };
 
+/// Narrow a container size to the format's u32 count field.
+std::uint32_t count_u32(std::size_t count, const char *what) {
+    if (count > std::numeric_limits<std::uint32_t>::max()) {
+        throw std::invalid_argument(std::string("serialize_baked: too many ") + what);
+    }
+    return static_cast<std::uint32_t>(count);
+}
+
 } // namespace
 
 std::vector<std::uint8_t> serialize_baked(const BakedTrack &baked) {
@@ -116,7 +127,7 @@ std::vector<std::uint8_t> serialize_baked(const BakedTrack &baked) {
     }
     out.u32(kVersion);
     out.f64(baked.track.length());
-    out.u32(static_cast<std::uint32_t>(baked.track.samples().size()));
+    out.u32(count_u32(baked.track.samples().size(), "samples"));
     for (const TrackSample &smp : baked.track.samples()) {
         out.f64(smp.s);
         out.vec(smp.pos);
@@ -126,7 +137,7 @@ std::vector<std::uint8_t> serialize_baked(const BakedTrack &baked) {
         out.vec(smp.up_d1);
         out.vec(smp.up_d2);
     }
-    out.u32(static_cast<std::uint32_t>(baked.zones.size()));
+    out.u32(count_u32(baked.zones.size(), "zones"));
     for (const Zone &zone : baked.zones) {
         out.u8(static_cast<std::uint8_t>(zone.kind));
         out.f64(zone.s_begin);
@@ -135,7 +146,7 @@ std::vector<std::uint8_t> serialize_baked(const BakedTrack &baked) {
         out.f64(zone.max_force);
         out.f64(zone.gain);
     }
-    out.u32(static_cast<std::uint32_t>(baked.markers.size()));
+    out.u32(count_u32(baked.markers.size(), "markers"));
     for (const Marker &mark : baked.markers) {
         if (mark.name.size() > std::numeric_limits<std::uint16_t>::max()) {
             throw std::invalid_argument("serialize_baked: marker name longer than 65535 bytes");
@@ -219,11 +230,18 @@ BakedTrack parse_baked(std::span<const std::uint8_t> bytes) {
     }
 
     try {
-        return BakedTrack{.track = Track(std::move(samples), length),
-                          .zones = std::move(zones),
-                          .markers = std::move(markers)};
+        BakedTrack baked{.track = Track(std::move(samples), length),
+                         .zones = std::move(zones),
+                         .markers = std::move(markers)};
+        for (const Zone &zone : baked.zones) {
+            validate_zone(zone, baked.track.length());
+        }
+        for (const Marker &mark : baked.markers) {
+            validate_marker(mark, baked.track.length());
+        }
+        return baked;
     } catch (const std::invalid_argument &err) {
-        throw std::runtime_error(std::string("parse_baked: invalid track: ") + err.what());
+        throw std::runtime_error(std::string("parse_baked: ") + err.what());
     }
 }
 

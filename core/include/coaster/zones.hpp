@@ -1,6 +1,6 @@
 /**
  * @file zones.hpp
- * @brief Feature zones (force elements) and named markers along the track.
+ * @brief Feature zones (force elements) and named markers along the track, with validation.
  */
 #pragma once
 
@@ -20,7 +20,9 @@ struct Zone {
     double s_end = 0.0;
     double target_speed = 0.0; ///< m/s the element drives or brakes the train toward.
     double max_force = 0.0;    ///< Saturation of the element force (N).
-    double gain = 0.0;         ///< Proportional gain on speed error (N per m/s).
+    /// Proportional gain on speed error, per second: the element force is
+    /// `gain · total_mass · (target_speed − v)` before saturation (1/s).
+    double gain = 0.0;
 };
 
 /// Named point on the track with an optional calibration target time since the lift crest.
@@ -30,5 +32,16 @@ struct Marker {
     /// Seconds since lift crest; NaN means no target.
     double target_t_crest = std::numeric_limits<double>::quiet_NaN();
 };
+
+/// Check a zone against a track of length @p track_length. Bounds must be finite and inside
+/// [0, track_length]; their order isn't constrained here. `target_speed` must be finite, and
+/// `max_force` and `gain` finite and non-negative.
+/// @throws std::invalid_argument naming the first bad field.
+void validate_zone(const Zone &zone, double track_length);
+
+/// Check a marker: `s` must be finite and inside [0, track_length). A NaN `target_t_crest`
+/// means "no target" and is allowed.
+/// @throws std::invalid_argument if `s` is out of range.
+void validate_marker(const Marker &marker, double track_length);
 
 } // namespace coaster

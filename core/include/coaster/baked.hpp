@@ -27,11 +27,13 @@ struct BakedTrack {
     std::vector<Marker> markers;
 };
 
-/// Encode as format v1. @throws std::invalid_argument if a marker name exceeds 65535 bytes.
+/// Encode as format v1. @throws std::invalid_argument if a marker name exceeds 65535 bytes or a
+/// count exceeds the u32 range.
 std::vector<std::uint8_t> serialize_baked(const BakedTrack &baked);
 
 /// Decode format v1. @throws std::runtime_error on bad magic, unsupported version, truncated or
-/// trailing data, an unknown zone kind, or samples that fail `Track` validation.
+/// trailing data, an unknown zone kind, samples that fail `Track` validation, or zones and
+/// markers that fail `validate_zone` / `validate_marker`.
 BakedTrack parse_baked(std::span<const std::uint8_t> bytes);
 
 } // namespace coaster

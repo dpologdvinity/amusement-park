@@ -181,3 +181,27 @@ TEST_CASE("baked: samples that fail Track validation surface as runtime_error") 
     bytes[20 + 7] = 0x3F;
     CHECK_THROWS_AS((void)parse_baked(bytes), std::runtime_error);
 }
+
+TEST_CASE("baked: invalid zones and markers are rejected as runtime_error") {
+    const auto rejects = [](auto mutate) {
+        BakedTrack baked = sample_baked();
+        mutate(baked);
+        const std::vector<std::uint8_t> bytes = serialize_baked(baked);
+        CHECK_THROWS_AS((void)parse_baked(bytes), std::runtime_error);
+    };
+    rejects([](BakedTrack &bkd) { bkd.zones[0].s_begin = kNaN; });
+    rejects([](BakedTrack &bkd) { bkd.zones[0].s_end = bkd.track.length() + 1.0; });
+    rejects([](BakedTrack &bkd) { bkd.zones[0].s_begin = -0.5; });
+    rejects([](BakedTrack &bkd) { bkd.zones[1].target_speed = kNaN; });
+    rejects([](BakedTrack &bkd) { bkd.zones[1].max_force = -1.0; });
+    rejects([](BakedTrack &bkd) { bkd.zones[1].gain = std::numeric_limits<double>::infinity(); });
+    rejects([](BakedTrack &bkd) { bkd.zones[1].gain = -2.0; });
+    rejects([](BakedTrack &bkd) { bkd.markers[1].s = kNaN; });
+    rejects([](BakedTrack &bkd) { bkd.markers[1].s = bkd.track.length(); });
+}
+
+TEST_CASE("baked: a zone ending exactly at the track length is valid") {
+    BakedTrack baked = sample_baked();
+    baked.zones[1].s_end = baked.track.length();
+    CHECK_NOTHROW((void)parse_baked(serialize_baked(baked)));
+}

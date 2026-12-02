@@ -188,3 +188,20 @@ TEST_CASE("sim_gravity: energy is conserved where M(s) varies (parabola crest, o
     CHECK(max_mass_change > 1e-3); // the test only means something if M actually varies
     CHECK(max_drift < 1e-6);
 }
+
+TEST_CASE("sim_gravity: constructor rejects invalid zones") {
+    const Track track = flat_circle(30.0);
+    const Zone good{.kind = ZoneKind::Brake,
+                    .s_begin = 10.0,
+                    .s_end = 20.0,
+                    .target_speed = 4.0,
+                    .max_force = 1000.0,
+                    .gain = 2.0};
+    CHECK_NOTHROW(Simulator(track, TrainParams{}, {good}, 0.0));
+    Zone negative_force = good;
+    negative_force.max_force = -1.0;
+    CHECK_THROWS_AS(Simulator(track, TrainParams{}, {negative_force}, 0.0), std::invalid_argument);
+    Zone past_end = good;
+    past_end.s_end = track.length() + 5.0;
+    CHECK_THROWS_AS(Simulator(track, TrainParams{}, {past_end}, 0.0), std::invalid_argument);
+}

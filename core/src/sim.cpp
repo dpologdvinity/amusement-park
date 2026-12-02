@@ -68,6 +68,9 @@ Simulator::Simulator(const Track &track, TrainParams params, std::vector<Zone> z
     if (static_cast<double>(params_.cars - 1) * params_.car_pitch >= track.length()) {
         throw std::invalid_argument("Simulator: train is as long as the track");
     }
+    for (const Zone &zone : zones_) {
+        validate_zone(zone, track.length());
+    }
     loads_.resize(static_cast<std::size_t>(params_.cars));
     state_.s = track.wrap(start_s);
     refresh_accel();
