@@ -1,0 +1,3 @@
+[codespell]
+# "trough" is the lift-hill chain trough, not a typo for "through".
+ignore-words-list = trough

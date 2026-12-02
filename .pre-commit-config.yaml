@@ -1,0 +1,31 @@
+# Local pre-commit hooks. Install with: pre-commit install
+# Heavy checks (clang-tidy, cppcheck) live in scripts/lint.sh and CI.
+repos:
+  - repo: local
+    hooks:
+      - id: clang-format
+        name: clang-format
+        entry: clang-format --dry-run --Werror
+        language: system
+        files: '^(core|trackgen|tools|tests)/.*\.(cpp|hpp)$'
+      - id: actionlint
+        name: actionlint
+        entry: actionlint
+        language: system
+        files: '^\.github/workflows/'
+      - id: zizmor
+        name: zizmor
+        entry: zizmor --quiet
+        language: system
+        files: '^\.github/workflows/'
+      - id: shellcheck
+        name: shellcheck
+        entry: shellcheck
+        language: system
+        files: '\.sh$'
+      - id: codespell
+        name: codespell
+        entry: codespell
+        language: system
+        files: '\.(md|cpp|hpp|yml|yaml)$'
+        exclude: '^(third_party|docs/research)/'
