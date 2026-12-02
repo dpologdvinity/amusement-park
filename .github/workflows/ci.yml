@@ -45,3 +45,24 @@ jobs:
             [ -n "$(find "$d" -name '*.cpp' -print -quit 2>/dev/null)" ] && dirs+=("$d")
           done
           [ "${#dirs[@]}" -eq 0 ] || run-clang-tidy -p build/native-release "${dirs[@]}"
+
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install linters
+        run: |
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          pipx install zizmor==1.32.0
+          pipx install codespell==2.4.3
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: actionlint
+        run: actionlint
+      - name: zizmor
+        run: zizmor --quiet .github/workflows
+      - name: shellcheck
+        run: shellcheck scripts/*.sh
+      - name: codespell
+        run: codespell README.md ARCHITECTURE.md CONTRIBUTING.md core tests scripts .github docs/specs docs/plans
