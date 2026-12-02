@@ -1,6 +1,7 @@
 /**
  * @file test_tracks.cpp
- * @brief Closed-form test tracks (straight, incline, circles, parabola) with exact derivatives.
+ * @brief Closed-form test tracks (straight, incline, flat/banked/tilted circles, parabola) with
+ * exact derivatives.
  */
 #include "support/test_tracks.hpp"
 
@@ -35,6 +36,24 @@ double parabola_x_from_arc(double kay, double arc) {
         }
     }
     return xpos;
+}
+
+/// Exact point on `banked_circle(radius, bank_rad)` at arc length @p arc.
+TrackPoint banked_circle_point(double radius, double bank_rad, double arc) {
+    const double sinb = std::sin(bank_rad);
+    const double cosb = std::cos(bank_rad);
+    const double phi = arc / radius;
+    const double sinp = std::sin(phi);
+    const double cosp = std::cos(phi);
+    // up = cos(b) z + sin(b) n, with n = (-sin phi, cos phi, 0) pointing to the centre.
+    return TrackPoint{
+        .pos = {radius * sinp, radius * (1.0 - cosp), 0.0},
+        .d1 = {cosp, sinp, 0.0},
+        .d2 = {-sinp / radius, cosp / radius, 0.0},
+        .up = {-sinb * sinp, sinb * cosp, cosb},
+        .up_d1 = {-sinb * cosp / radius, -sinb * sinp / radius, 0.0},
+        .up_d2 = {sinb * sinp / (radius * radius), -sinb * cosp / (radius * radius), 0.0},
+    };
 }
 
 } // namespace
@@ -87,27 +106,32 @@ Track incline(double angle_rad, double length) {
 }
 
 Track banked_circle(double radius, double bank_rad) {
-    const double sinb = std::sin(bank_rad);
-    const double cosb = std::cos(bank_rad);
-    return make_track(
-        [=](double arc) {
-            const double phi = arc / radius;
-            const double sinp = std::sin(phi);
-            const double cosp = std::cos(phi);
-            // up = cos(b) z + sin(b) n, with n = (-sin phi, cos phi, 0) pointing to the centre.
-            return TrackPoint{
-                .pos = {radius * sinp, radius * (1.0 - cosp), 0.0},
-                .d1 = {cosp, sinp, 0.0},
-                .d2 = {-sinp / radius, cosp / radius, 0.0},
-                .up = {-sinb * sinp, sinb * cosp, cosb},
-                .up_d1 = {-sinb * cosp / radius, -sinb * sinp / radius, 0.0},
-                .up_d2 = {sinb * sinp / (radius * radius), -sinb * cosp / (radius * radius), 0.0},
-            };
-        },
-        2.0 * std::numbers::pi * radius, kTestSpacing);
+    return make_track([=](double arc) { return banked_circle_point(radius, bank_rad, arc); },
+                      2.0 * std::numbers::pi * radius, kTestSpacing);
 }
 
 Track flat_circle(double radius) { return banked_circle(radius, 0.0); }
+
+Track tilted_circle(double radius, double bank_rad, double tilt_rad) {
+    const double cost = std::cos(tilt_rad);
+    const double sint = std::sin(tilt_rad);
+    // Rotation about +x: (x, y, z) -> (x, y cos t - z sin t, y sin t + z cos t).
+    const auto rot = [=](const Vec3 &vec) {
+        return Vec3{
+            .x = vec.x, .y = (vec.y * cost) - (vec.z * sint), .z = (vec.y * sint) + (vec.z * cost)};
+    };
+    return make_track(
+        [=](double arc) {
+            const TrackPoint pnt = banked_circle_point(radius, bank_rad, arc);
+            return TrackPoint{.pos = rot(pnt.pos),
+                              .d1 = rot(pnt.d1),
+                              .d2 = rot(pnt.d2),
+                              .up = rot(pnt.up),
+                              .up_d1 = rot(pnt.up_d1),
+                              .up_d2 = rot(pnt.up_d2)};
+        },
+        2.0 * std::numbers::pi * radius, kTestSpacing);
+}
 
 Track parabola_crest(double speed, double grav) {
     // A body leaving the apex horizontally at `speed` follows z = -k x^2 with k = g / (2 v^2).

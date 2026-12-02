@@ -1,0 +1,117 @@
+/**
+ * @file sim.hpp
+ * @brief 1-DOF Lagrangian train simulator (spec section 6.3): gravity, implicit rolling
+ *        friction, aerodynamic drag, integrated with fixed-step RK4 at 1 kHz.
+ *
+ * The coupled train has one degree of freedom: the lead car's heartline arc length `s`. Car `i`
+ * (0 = lead) sits at `wrap(s − i·car_pitch)`, with its centre of mass at `p_i = H + δ·up`. The
+ * equation of motion is
+ *
+ *     M(s)·a + ½·M'(s)·v² = Q_grav + Q_fric(a) + Q_drag + Q_zones,
+ *
+ * with `M = Σ m|p_i'|²`. Friction depends on the wheel loads, so it's solved by fixed-point
+ * iteration (see implicit.hpp). `Q_zones` is zero until force zones are added (Task 5).
+ */
+#pragma once
+
+#include <vector>
+
+#include "coaster/track.hpp"
+#include "coaster/train.hpp"
+#include "coaster/vec3.hpp"
+#include "coaster/zones.hpp"
+
+namespace coaster {
+
+/// Switches for the non-conservative forces; all off gives a conservative system.
+struct Dissipation {
+    bool friction = true;
+    bool drag = true;
+    bool zones = true;
+};
+
+/// Integrated train state. `s` is the lead car's arc length in [0, L); `lap` counts net forward
+/// wraps past `s = 0`, so `lap·L + s` is the unwrapped position. `a` is the acceleration at the
+/// current `(s, v)`.
+struct TrainState {
+    double s = 0;
+    double v = 0;
+    double a = 0;
+    double t = 0;
+    int lap = 0;
+};
+
+/// Deterministic fixed-step train simulator.
+///
+/// Lifetime: the simulator stores a reference to @p track, not a copy. The caller must keep the
+/// Track alive, and at the same address, for as long as the Simulator is used.
+class Simulator {
+  public:
+    static constexpr double kDt = 0.001;
+
+    /// Place the train at rest with its lead car at `wrap(start_s)`.
+    /// @throws std::invalid_argument if there are no cars, the car mass isn't positive, the
+    ///         pitch is negative, or the train is as long as the track.
+    Simulator(const Track &track, TrainParams params, std::vector<Zone> zones, double start_s);
+
+    /// Enable or disable friction, drag and zones; `a` is recomputed for the current state.
+    void set_dissipation(Dissipation diss);
+    /// Set the speed (m/s along +s); `a` is recomputed for the current state.
+    void set_velocity(double speed);
+    /// Release the train from the station (consumed by the station zone in Task 5).
+    void dispatch();
+    [[nodiscard]] bool dispatched() const { return dispatched_; }
+
+    /// Advance one RK4 step of `kDt`.
+    /// @throws std::runtime_error if the implicit friction solve fails to converge.
+    void step();
+    /// Advance @p count steps (none if count <= 0).
+    void step_n(int count);
+
+    [[nodiscard]] const TrainState &state() const { return state_; }
+    /// ½·M(s)·v² + Σ m_i·g·z_i, with z_i the height of car i's centre of mass.
+    [[nodiscard]] double mechanical_energy() const;
+    /// Generalized mass M(s) = Σ m_i |p_i'(s)|².
+    [[nodiscard]] double generalized_mass() const;
+    /// Largest number of fixed-point passes among the solves of the most recent step (or of the
+    /// last `set_velocity`/`set_dissipation` refresh).
+    [[nodiscard]] int last_implicit_iterations() const { return last_iterations_; }
+    [[nodiscard]] const TrainParams &params() const { return params_; }
+
+  private:
+    /// A point in phase space: lead-car arc length and speed.
+    struct Phase {
+        double s;
+        double v;
+    };
+    /// Centre-of-mass position and its first two arc-length derivatives for one car.
+    struct CarPoint {
+        Vec3 pos, d1, d2;
+    };
+    /// Per-car terms of the wheel-load force `F = force0 + mass_d1·a`, and its unit tangent.
+    struct CarLoad {
+        Vec3 force0;
+        Vec3 mass_d1;
+        Vec3 tangent;
+    };
+
+    /// Centre of mass of the car whose heartline point is at arc length @p arc (wrapped).
+    [[nodiscard]] CarPoint car_point(double arc) const;
+    /// Arc length of car @p index (0 = lead) when the lead car is at @p lead_arc (unwrapped).
+    [[nodiscard]] double car_arc(int index, double lead_arc) const;
+    /// Solve for the acceleration at @p phase seeded with @p seed; updates last_iterations_.
+    double accel_at(Phase phase, double seed);
+    /// Recompute `state_.a` at the current state and reset the iteration count to that solve.
+    void refresh_accel();
+
+    const Track *track_; ///< Non-owning; see the class lifetime note.
+    TrainParams params_;
+    std::vector<Zone> zones_;
+    Dissipation dissipation_;
+    TrainState state_;
+    bool dispatched_ = false;
+    int last_iterations_ = 0;
+    std::vector<CarLoad> loads_; ///< Scratch for accel_at, sized to the car count.
+};
+
+} // namespace coaster

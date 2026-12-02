@@ -146,6 +146,10 @@ car. Car *i* sits at `s - d_i`.
   friction term makes the equation of motion implicit in `s̈`. Solve it at every RK4 stage
   evaluation, for example by fixed-point iteration seeded with the previous `s̈` until
   `|Δs̈| < 1e-9`. Add a test that the iteration converges at every sample of the baked track.
+  *Implementation note (Task 4):* for point-mass cars the `p_i'·s̈` term of `p̈_i` lies along
+  the tangent, so it cancels when `N_i` is projected. With this force model, `N_i` doesn't
+  depend on `s̈`, and the iteration converges in at most two passes. The solver and its
+  non-convergence guard stay in place for any later `s̈`-dependent term.
 - **Integrator:** fixed-step RK4 at 1 kHz, deterministic. The renderer interpolates between
   steps. Required: with friction, drag, and drives off, total mechanical energy drifts by less
   than 0.1% over a full circuit.

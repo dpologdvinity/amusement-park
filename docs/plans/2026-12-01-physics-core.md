@@ -29,7 +29,7 @@
 2. **Train stalls on an edited profile:** during calibration a hill can be made too tall. Expect `calibrate` to report `STALL at s=…` and exit non-zero, never loop forever. It caps simulated time at 600 s. Test in Task 11.
 3. **Cars behind the lead car wrapping past s = 0:** expect car *i* at `s − d_i < 0` to evaluate at `L + s − d_i`, with the energy and forces continuous across the wrap. Test in Task 3.
 4. **Negative-g crests in the banking solver:** where the felt force points out of the seat, the zero-lateral bank is undefined. Expect the bank to hold its smoothed neighbour value and never flip by ~180°. Test in Task 9.
-5. **Implicit friction iteration failing to converge:** expect a `std::runtime_error` naming `s` and the iteration count, never silently using an unconverged `s̈`. Test in Task 4.
+5. **Implicit friction iteration failing to converge:** expect a `std::runtime_error` naming `s` and the iteration count, never silently using an unconverged `s̈`. Test in Task 4. (As built, `N` doesn't depend on `s̈` because the `p'·s̈` term cancels in the projection, so the guard is tested directly through `solve_implicit` with a map that diverges.)
 
 ---
 
@@ -170,7 +170,8 @@ No code. Hard wall-time cap: **30 minutes**. At the cap, write whatever you have
     static constexpr double kDt = 0.001;
     Simulator(const Track& track, TrainParams params, std::vector<Zone> zones, double start_s);
     void set_dissipation(Dissipation d);
-    void dispatch();
+    void set_velocity(double v);                     // added in Task 4: tests need v0
+    void dispatch(); [[nodiscard]] bool dispatched() const;
     void step();  void step_n(int n);
     [[nodiscard]] const TrainState& state() const;
     [[nodiscard]] double mechanical_energy() const;   // ½M(s)v² + Σ mᵢ g zᵢ
@@ -199,7 +200,7 @@ No code. Hard wall-time cap: **30 minutes**. At the cap, write whatever you have
   - On `straight`, friction only, `v0 = 10`: `a = −μ_r·g` within 1e-6.
   - On `straight`, drag only, `v0 = 30`: `a = −½ρ·cda·900/total_mass` within 1e-6.
   - On `flat_circle(30)`, friction only, with `com_offset = 0` and `v = 20`: `a = −μ_r·√(g² + (v²/r)²)` within 1e-6, which exercises the implicit `N`.
-  - **Review Focus 5:** `mu_r = 50` on `flat_circle(5)` at `v = 30` throws `std::runtime_error` with `"did not converge"` in the message.
+  - **Review Focus 5:** ~~`mu_r = 50` on `flat_circle(5)` at `v = 30` throws~~. As built, this case converges, because `N` doesn't depend on `a`. It now checks the closed form instead. The throw (`"did not converge"`, `s=`, `after 20 iterations`) is tested through `solve_implicit` (`coaster/implicit.hpp`) with a map that diverges.
   - With dissipation on, energy decreases monotonically on `banked_circle`.
 - [ ] **Step 2:** Run with `-R sim_`. Expected: FAIL.
 - [ ] **Step 3: Implement** in `core/src/sim.cpp`.

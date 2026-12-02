@@ -1,0 +1,156 @@
+/**
+ * @file test_sim_gravity.cpp
+ * @brief Conservative dynamics of coaster::Simulator with all dissipation off: uniform motion,
+ *        incline acceleration, energy conservation on a tilted banked circle, and continuity of
+ *        the train state as cars wrap past `s = 0` (Review Focus 3).
+ */
+#include <cmath>
+#include <numbers>
+#include <stdexcept>
+#include <vector>
+
+#include "coaster/sim.hpp"
+#include "coaster/train.hpp"
+#include "doctest/doctest.h"
+#include "support/test_tracks.hpp"
+
+using namespace coaster;
+using namespace coaster::test;
+
+namespace {
+
+constexpr Dissipation kConservative{.friction = false, .drag = false, .zones = false};
+
+/// Build a conservative simulator at @p start_s moving at @p speed.
+Simulator conservative_sim(const Track &track, TrainParams params, double start_s, double speed) {
+    Simulator sim(track, params, {}, start_s);
+    sim.set_dissipation(kConservative);
+    sim.set_velocity(speed);
+    return sim;
+}
+
+double rel_drift(double energy, double energy0) {
+    return std::abs(energy - energy0) / std::abs(energy0);
+}
+
+} // namespace
+
+TEST_CASE("sim_gravity: train params derive car and total mass") {
+    const TrainParams params;
+    CHECK(params.car_mass() == doctest::Approx(850.0 + (4 * 75.0)));
+    CHECK(params.total_mass() == doctest::Approx(8 * 1150.0));
+}
+
+TEST_CASE("sim_gravity: constructor rejects an empty or overlong train") {
+    const Track track = flat_circle(30.0);
+    TrainParams no_cars;
+    no_cars.cars = 0;
+    CHECK_THROWS_AS(Simulator(track, no_cars, {}, 0.0), std::invalid_argument);
+    TrainParams too_long;
+    too_long.car_pitch = track.length();
+    CHECK_THROWS_AS(Simulator(track, too_long, {}, 0.0), std::invalid_argument);
+}
+
+TEST_CASE("sim_gravity: speed is constant on a straight for 10 s") {
+    const Track track = straight(1000.0);
+    Simulator sim = conservative_sim(track, TrainParams{}, 50.0, 10.0);
+    for (int i = 0; i < 10000; ++i) {
+        sim.step();
+        REQUIRE(std::abs(sim.state().v - 10.0) < 1e-9);
+    }
+    CHECK(sim.state().t == doctest::Approx(10.0));
+    CHECK(sim.state().s == doctest::Approx(150.0).epsilon(1e-12));
+}
+
+TEST_CASE("sim_gravity: incline accelerates at -g sin(theta)") {
+    constexpr double kAngle = 0.3;
+    const Track track = incline(kAngle);
+    TrainParams params;
+    params.com_offset = 0.0;
+    Simulator sim = conservative_sim(track, params, 100.0, 5.0);
+    const double expected = -params.gravity * std::sin(kAngle);
+    CHECK(std::abs(sim.state().a - expected) < 1e-9);
+    sim.step_n(500);
+    CHECK(std::abs(sim.state().a - expected) < 1e-9);
+    CHECK(std::abs(sim.state().v - (5.0 + (expected * 0.5))) < 1e-9);
+}
+
+TEST_CASE("sim_gravity: energy drift on a tilted banked circle stays below 1e-6 over 120 s") {
+    constexpr double kRadius = 40.0;
+    const Track track = tilted_circle(kRadius, 0.6, 10.0 * std::numbers::pi / 180.0);
+    // Start at the top so the train has enough energy to keep lapping (crossing s = 0 forward).
+    const double start = std::numbers::pi * kRadius;
+    Simulator sim = conservative_sim(track, TrainParams{}, start, 15.0);
+    const double energy0 = sim.mechanical_energy();
+    double distance = 0.0;
+    double max_drift = 0.0;
+    for (int i = 0; i < 120000; ++i) {
+        const double v_before = sim.state().v;
+        sim.step();
+        distance += 0.5 * (v_before + sim.state().v) * Simulator::kDt;
+        max_drift = std::max(max_drift, rel_drift(sim.mechanical_energy(), energy0));
+    }
+    CHECK(max_drift < 1e-6);
+    // The lap counter tracks every forward wrap: unwrapped position matches distance travelled.
+    CHECK(sim.state().lap > 0);
+    const double unwrapped = (sim.state().lap * track.length()) + sim.state().s - start;
+    CHECK(std::abs(unwrapped - distance) < 0.01);
+}
+
+TEST_CASE("sim_gravity: trailing cars wrap past s = 0 continuously (Review Focus 3)") {
+    const Track track = flat_circle(30.0);
+    // Lead at s = 1: cars 1..7 sit at negative arc length and must evaluate at L + s - i*pitch.
+    Simulator sim = conservative_sim(track, TrainParams{}, 1.0, -5.0);
+    const double energy0 = sim.mechanical_energy();
+    double mass_prev = sim.generalized_mass();
+    CHECK(mass_prev == doctest::Approx(sim.params().total_mass()));
+    double max_jump = 0.0;
+    double max_drift = 0.0;
+    for (int i = 0; i < 2000; ++i) {
+        REQUIRE_NOTHROW(sim.step());
+        const double mass = sim.generalized_mass();
+        max_jump = std::max(max_jump, std::abs(mass - mass_prev) / mass);
+        max_drift = std::max(max_drift, rel_drift(sim.mechanical_energy(), energy0));
+        mass_prev = mass;
+    }
+    CHECK(max_jump < 1e-6);
+    CHECK(max_drift < 1e-6);
+    // Moving backward 10 m from s = 1 crosses s = 0 once in reverse.
+    CHECK(sim.state().lap == -1);
+    CHECK(sim.state().s == doctest::Approx(track.length() - 9.0).epsilon(1e-9));
+}
+
+TEST_CASE("sim_gravity: wrap is continuous where M varies (tilted circle, offset COM)") {
+    // On a tilted circle the potential varies around the loop, so a mis-wrapped trailing car
+    // would show up as an energy jump when the lead crosses s = 0 backward.
+    const Track track = tilted_circle(40.0, 0.6, 10.0 * std::numbers::pi / 180.0);
+    Simulator sim = conservative_sim(track, TrainParams{}, 1.0, -3.0);
+    const double energy0 = sim.mechanical_energy();
+    double max_drift = 0.0;
+    for (int i = 0; i < 1000; ++i) {
+        sim.step();
+        max_drift = std::max(max_drift, rel_drift(sim.mechanical_energy(), energy0));
+    }
+    CHECK(sim.state().lap == -1);
+    CHECK(max_drift < 1e-6);
+}
+
+TEST_CASE("sim_gravity: energy is conserved where M(s) varies (parabola crest, offset COM)") {
+    // On a crest the offset COM gives |p'| = |1 - δκ|, and κ varies along a parabola, so M(s)
+    // and the ½M'v² term both matter. The track is open-ended: the run stays inside it.
+    const Track track = parabola_crest(20.0, 9.80665);
+    Simulator sim = conservative_sim(track, TrainParams{}, 30.0, 20.0);
+    const double energy0 = sim.mechanical_energy();
+    const double mass0 = sim.generalized_mass();
+    double max_drift = 0.0;
+    double max_mass_change = 0.0;
+    for (int i = 0; i < 1500; ++i) {
+        sim.step();
+        REQUIRE(sim.state().s < kParabolaLength - 1.0);
+        max_drift = std::max(max_drift, rel_drift(sim.mechanical_energy(), energy0));
+        max_mass_change =
+            std::max(max_mass_change, std::abs(sim.generalized_mass() - mass0) / mass0);
+    }
+    CHECK(max_mass_change > 1e-3); // the test only means something if M actually varies
+    CHECK(max_drift < 1e-6);
+}

@@ -1,0 +1,201 @@
+/**
+ * @file sim.cpp
+ * @brief Equation of motion, implicit friction solve, RK4 step, and lap bookkeeping for
+ *        coaster::Simulator (spec section 6.3).
+ *
+ * For each car i the centre of mass is p_i(s) = H(s_i) + δ·up(s_i), with s_i = s − i·pitch. Its
+ * arc-length derivatives come straight from the Hermite track evaluation:
+ *   p_i'  = H' + δ·up',   p_i'' = H'' + δ·up''.
+ * The generalized quantities are
+ *   M  = Σ m|p_i'|²,  M' = Σ 2m (p_i'·p_i''),  Q_grav = Σ m (0,0,−g)·p_i',
+ *   N_i = |F_i − (F_i·t_i) t_i|,  F_i = m(p_i''v² + p_i'a + (0,0,g)),  t_i = p_i'/|p_i'|,
+ *   Q_fric = −sign(v)·μ_r·Σ N_i,  Q_drag = −sign(v)·½ρ·C_dA·v².
+ * The acceleration solves a = (Q_grav + Q_fric(a) + Q_drag + Q_zones − ½M'v²)/M.
+ */
+#include "coaster/sim.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+#include "coaster/implicit.hpp"
+
+namespace coaster {
+
+namespace {
+
+/// sign(x) with sign(0) = 0, so a train at rest feels no friction or drag.
+double sign0(double val) {
+    if (val > 0.0) {
+        return 1.0;
+    }
+    if (val < 0.0) {
+        return -1.0;
+    }
+    return 0.0;
+}
+
+} // namespace
+
+Simulator::Simulator(const Track &track, TrainParams params, std::vector<Zone> zones,
+                     double start_s)
+    : track_(&track), params_(params), zones_(std::move(zones)) {
+    if (params_.cars < 1) {
+        throw std::invalid_argument("Simulator: need at least one car");
+    }
+    if (!(params_.car_mass() > 0.0)) {
+        throw std::invalid_argument("Simulator: car mass must be positive");
+    }
+    if (!(params_.car_pitch >= 0.0)) {
+        throw std::invalid_argument("Simulator: car pitch must be non-negative");
+    }
+    if (static_cast<double>(params_.cars - 1) * params_.car_pitch >= track.length()) {
+        throw std::invalid_argument("Simulator: train is as long as the track");
+    }
+    loads_.resize(static_cast<std::size_t>(params_.cars));
+    state_.s = track.wrap(start_s);
+    refresh_accel();
+}
+
+void Simulator::set_dissipation(Dissipation diss) {
+    dissipation_ = diss;
+    refresh_accel();
+}
+
+void Simulator::set_velocity(double speed) {
+    state_.v = speed;
+    refresh_accel();
+}
+
+void Simulator::dispatch() { dispatched_ = true; }
+
+double Simulator::car_arc(int index, double lead_arc) const {
+    return lead_arc - (static_cast<double>(index) * params_.car_pitch);
+}
+
+Simulator::CarPoint Simulator::car_point(double arc) const {
+    // Track::eval wraps, so trailing cars behind s = 0 evaluate at L + s - i*pitch.
+    const TrackPoint pnt = track_->eval(arc);
+    const double offset = params_.com_offset;
+    return {.pos = pnt.pos + (offset * pnt.up),
+            .d1 = pnt.d1 + (offset * pnt.up_d1),
+            .d2 = pnt.d2 + (offset * pnt.up_d2)};
+}
+
+void Simulator::refresh_accel() {
+    last_iterations_ = 0;
+    state_.a = accel_at({.s = state_.s, .v = state_.v}, state_.a);
+}
+
+double Simulator::accel_at(Phase phase, double seed) {
+    const double mass = params_.car_mass();
+    const double grav = params_.gravity;
+    const Vec3 lift{.x = 0.0, .y = 0.0, .z = grav}; // −(0,0,−g)
+    const double speed_sq = phase.v * phase.v;
+
+    double gen_mass = 0.0;
+    double gen_mass_d1 = 0.0;
+    double q_grav = 0.0;
+    for (int i = 0; i < params_.cars; ++i) {
+        const CarPoint car = car_point(car_arc(i, phase.s));
+        gen_mass += mass * dot(car.d1, car.d1);
+        gen_mass_d1 += 2.0 * mass * dot(car.d1, car.d2);
+        q_grav -= mass * grav * car.d1.z;
+        loads_[static_cast<std::size_t>(i)] = {.force0 = mass * ((car.d2 * speed_sq) + lift),
+                                               .mass_d1 = mass * car.d1,
+                                               .tangent = normalized(car.d1)};
+    }
+    if (!(gen_mass > 0.0)) {
+        throw std::runtime_error("Simulator: generalized mass is not positive at s=" +
+                                 std::to_string(phase.s));
+    }
+
+    const double dir = sign0(phase.v);
+    const double q_drag =
+        dissipation_.drag ? -dir * 0.5 * params_.air_density * params_.cda * speed_sq : 0.0;
+    const double q_zones = 0.0; // Force zones arrive in Task 5.
+    const double q_fixed = q_grav + q_drag + q_zones - (0.5 * gen_mass_d1 * speed_sq);
+    const bool friction = dissipation_.friction && dir != 0.0;
+
+    const auto rhs = [&](double acc) {
+        double q_fric = 0.0;
+        if (friction) {
+            double normal = 0.0;
+            for (const CarLoad &load : loads_) {
+                const Vec3 force = load.force0 + (load.mass_d1 * acc);
+                normal += norm(force - (dot(force, load.tangent) * load.tangent));
+            }
+            q_fric = -dir * params_.mu_r * normal;
+        }
+        return (q_fixed + q_fric) / gen_mass;
+    };
+    const ImplicitSolution sol = solve_implicit(rhs, {.seed = seed, .arc = phase.s});
+    last_iterations_ = std::max(last_iterations_, sol.iterations);
+    return sol.accel;
+}
+
+void Simulator::step() {
+    constexpr double kHalf = 0.5 * kDt;
+    const double arc0 = state_.s;
+    const double vel0 = state_.v;
+    const double seed = state_.a;
+    last_iterations_ = 0;
+
+    const double acc1 = accel_at({.s = arc0, .v = vel0}, seed);
+    const double vel2 = vel0 + (kHalf * acc1);
+    const double acc2 = accel_at({.s = arc0 + (kHalf * vel0), .v = vel2}, seed);
+    const double vel3 = vel0 + (kHalf * acc2);
+    const double acc3 = accel_at({.s = arc0 + (kHalf * vel2), .v = vel3}, seed);
+    const double vel4 = vel0 + (kDt * acc3);
+    const double acc4 = accel_at({.s = arc0 + (kDt * vel3), .v = vel4}, seed);
+
+    const double arc1 = arc0 + ((kDt / 6.0) * (vel0 + (2.0 * vel2) + (2.0 * vel3) + vel4));
+    const double vel1 = vel0 + ((kDt / 6.0) * (acc1 + (2.0 * acc2) + (2.0 * acc3) + acc4));
+
+    // Wrap into [0, L) and count net forward wraps. floor() handles both directions; the
+    // second check catches rounding that lands exactly on L.
+    const double length = track_->length();
+    const double turns = std::floor(arc1 / length);
+    double wrapped = arc1 - (turns * length);
+    int lap = state_.lap + static_cast<int>(turns);
+    if (wrapped >= length) {
+        wrapped -= length;
+        ++lap;
+    }
+    wrapped = std::max(wrapped, 0.0);
+
+    state_.s = wrapped;
+    state_.v = vel1;
+    state_.lap = lap;
+    state_.t += kDt;
+    state_.a = accel_at({.s = state_.s, .v = state_.v}, seed);
+}
+
+void Simulator::step_n(int count) {
+    for (int i = 0; i < count; ++i) {
+        step();
+    }
+}
+
+double Simulator::generalized_mass() const {
+    double gen_mass = 0.0;
+    for (int i = 0; i < params_.cars; ++i) {
+        const CarPoint car = car_point(car_arc(i, state_.s));
+        gen_mass += params_.car_mass() * dot(car.d1, car.d1);
+    }
+    return gen_mass;
+}
+
+double Simulator::mechanical_energy() const {
+    double potential = 0.0;
+    for (int i = 0; i < params_.cars; ++i) {
+        const CarPoint car = car_point(car_arc(i, state_.s));
+        potential += params_.car_mass() * params_.gravity * car.pos.z;
+    }
+    return (0.5 * generalized_mass() * state_.v * state_.v) + potential;
+}
+
+} // namespace coaster

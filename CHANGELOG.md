@@ -10,3 +10,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Repository scaffolding and design documentation.
+- Core: 1-DOF Lagrangian train simulator with gravity, rolling friction, aerodynamic drag, and
+  RK4 at 1 kHz.

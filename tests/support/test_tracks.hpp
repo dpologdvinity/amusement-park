@@ -39,6 +39,11 @@ Track flat_circle(double radius);
 /// As `flat_circle`, with "up" rolled @p bank_rad toward the circle centre (banked into the turn).
 Track banked_circle(double radius, double bank_rad);
 
+/// `banked_circle` rotated by @p tilt_rad about the +x axis, so the circle plane is inclined:
+/// the start (`s = 0`) is the lowest point and `s = pi radius` the highest, `2 radius sin(tilt)`
+/// above it. A rigid rotation keeps every derivative exact.
+Track tilted_circle(double radius, double bank_rad, double tilt_rad);
+
 /// Free-fall arc: a particle leaving the apex horizontally at @p speed under gravity @p grav.
 /// The apex is at `s = kParabolaApexS`, height 0, heading +x; length is `kParabolaLength`.
 Track parabola_crest(double speed, double grav);

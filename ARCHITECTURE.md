@@ -24,8 +24,9 @@ data/ride-of-steel/profile.json ─┼─► track builder (C++) ─► baked tr
 | `web/` | TypeScript, Vite, Three.js | Loads the WASM core and the baked track, steps the sim, and renders. |
 
 Currently implemented in `core/`: `Vec3`, the sampled closed `Track` (quintic Hermite `eval`, `wrap`),
-feature `Zone`s and `Marker`s, and the baked-track binary format (`serialize_baked` / `parse_baked`),
-plus the test/CI skeleton. The rest follows the
+feature `Zone`s and `Marker`s, the baked-track binary format (`serialize_baked` / `parse_baked`),
+and the 1-DOF Lagrangian train (`TrainParams`, `Simulator`: gravity, rolling friction, drag, RK4
+at 1 kHz, laps), plus the test/CI skeleton. The rest follows the
 [physics core plan](docs/plans/2026-12-01-physics-core.md).
 
 ## Module boundary rule
