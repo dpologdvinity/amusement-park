@@ -1,6 +1,7 @@
 # amusement-park
 
-![CI](https://github.com/dpologdvinity/amusement-park/actions/workflows/ci.yml/badge.svg)
+[![CI](https://github.com/dpologdvinity/amusement-park/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/dpologdvinity/amusement-park/actions/workflows/ci.yml)
+![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?logo=cplusplus)
 
 A physics-driven roller coaster simulator. The first ride is a front-seat recreation of
 **Superman: Ride of Steel** (Six Flags America, Bowie, MD), with train motion computed by a
