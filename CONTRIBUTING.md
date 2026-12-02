@@ -10,19 +10,26 @@ cmake --build --preset native-debug
 ctest --preset native-debug --output-on-failure
 ```
 
+Two more presets match the CI legs (use the same name for configure, build and test):
+
+- `native-asan`: clang debug build with AddressSanitizer and UndefinedBehaviorSanitizer.
+- `native-coverage`: gcc debug build with `--coverage`. Afterwards run
+  `gcovr -r . --filter core/ build/native-coverage --txt-summary`.
+
 Warnings are errors (`-Wall -Wextra -Wpedantic -Werror -Wconversion -Wshadow`).
 
 ## Format and lint
 
 ```sh
-find core trackgen tools tests \( -name '*.cpp' -o -name '*.hpp' \) | xargs clang-format -i
-cppcheck --enable=warning,performance --error-exitcode=1 core trackgen tools
-run-clang-tidy -p build/native-release core trackgen tools
+find core trackgen tools tests \( -name '*.cpp' -o -name '*.hpp' \) | xargs clang-format -i  # fix formatting
+scripts/lint.sh          # check everything
+scripts/lint.sh cpp      # clang-format, cppcheck, clang-tidy (configures native-release if needed)
+scripts/lint.sh meta     # actionlint, zizmor, shellcheck, codespell
 ```
 
-`scripts/lint.sh` runs every linter at once (clang-format, cppcheck, clang-tidy, actionlint, zizmor,
-shellcheck, codespell). `pre-commit install` enables the fast subset on each commit.
-CI runs the C++ checks (`.github/workflows/ci.yml`). Do not suppress diagnostics; fix the cause.
+CI calls the same script (`.github/workflows/ci.yml`), so a clean local run means a clean CI lint.
+`pre-commit install` enables the fast subset on each commit. Don't suppress diagnostics; fix the
+cause.
 
 ## Workflow
 
