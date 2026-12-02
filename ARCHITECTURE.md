@@ -1,0 +1,38 @@
+# Architecture
+
+Full rationale lives in [`docs/specs/2026-12-01-ride-of-steel-simulator-design.md`](docs/specs/2026-12-01-ride-of-steel-simulator-design.md) (section 6). This is the summary.
+
+## Data flow
+
+```
+            build time                                     run time (browser)
+docs/research/osm-track.geojson ─┐
+data/ride-of-steel/profile.json ─┼─► track builder (C++) ─► baked track ─► physics core (C++ → WASM)
+  (elevation + feature zones)    ┘    (native CLI)            (binary/JSON)      │ state per step
+                                                                                  ▼
+                                                              frontend (TypeScript + Three.js)
+                                                              renders track, train, camera, HUD
+```
+
+## Components
+
+| Component | Language | Responsibility |
+|---|---|---|
+| `core/` | C++20 library | Track representation, dynamics, rider-force computation. No I/O, no rendering. Builds natively and to WASM. |
+| `tools/trackbuild` | C++ CLI (native) | Turns OSM plan + authored profile into a baked, smooth, banked track. |
+| `tools/calibrate` | C++ CLI (native) | Runs a full ride headless and prints the element timeline, speeds, and g-forces against the spec targets. |
+| `web/` | TypeScript, Vite, Three.js | Loads the WASM core and the baked track, steps the sim, and renders. |
+
+Currently implemented: `core/` (`coaster::Vec3`) and the test/CI skeleton. The rest follows the
+[physics core plan](docs/plans/2026-12-01-physics-core.md).
+
+## Module boundary rule
+
+**`core/` has no I/O.** No files, streams, or global state, and no third-party runtime
+dependencies (the standard library only). Loading and baking happen in `trackgen/` and `tools/`,
+which hand `core/` plain in-memory data. This keeps the core deterministic, unit-testable, and
+compilable to WASM unchanged.
+
+## Conventions
+
+Metres, seconds, kg. `x` = east, `y` = north, `z` = up; gravity acts along `-z`.

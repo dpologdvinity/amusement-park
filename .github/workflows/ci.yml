@@ -1,0 +1,47 @@
+# CI: build, test, format-check and lint the C++ sources on every push/PR to master.
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Install toolchain
+        run: sudo apt-get update && sudo apt-get install -y ninja-build clang clang-tidy clang-format cppcheck
+      - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2
+      - name: Configure
+        run: cmake --preset native-release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build
+        run: cmake --build --preset native-release
+      - name: Test
+        run: ctest --preset native-release --output-on-failure
+      - name: clang-format
+        run: |
+          dirs=(); for d in core trackgen tools tests; do [ -d "$d" ] && dirs+=("$d"); done
+          find "${dirs[@]}" \( -name '*.cpp' -o -name '*.hpp' \) -print0 \
+            | xargs -0 clang-format --dry-run --Werror
+      # cppcheck and clang-tidy only analyse translation units, so they are
+      # skipped for directories that do not contain a .cpp file yet.
+      - name: cppcheck
+        run: |
+          dirs=(); for d in core trackgen tools; do
+            [ -n "$(find "$d" -name '*.cpp' -print -quit 2>/dev/null)" ] && dirs+=("$d")
+          done
+          [ "${#dirs[@]}" -eq 0 ] || cppcheck --enable=warning,performance --error-exitcode=1 "${dirs[@]}"
+      - name: clang-tidy
+        run: |
+          dirs=(); for d in core trackgen tools; do
+            [ -n "$(find "$d" -name '*.cpp' -print -quit 2>/dev/null)" ] && dirs+=("$d")
+          done
+          [ "${#dirs[@]}" -eq 0 ] || run-clang-tidy -p build/native-release "${dirs[@]}"
