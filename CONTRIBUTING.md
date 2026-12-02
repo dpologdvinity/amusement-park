@@ -20,7 +20,9 @@ cppcheck --enable=warning,performance --error-exitcode=1 core trackgen tools
 run-clang-tidy -p build/native-release core trackgen tools
 ```
 
-CI runs the same checks (`.github/workflows/ci.yml`). Do not suppress diagnostics; fix the cause.
+`scripts/lint.sh` runs every linter at once (clang-format, cppcheck, clang-tidy, actionlint, zizmor,
+shellcheck, codespell). `pre-commit install` enables the fast subset on each commit.
+CI runs the C++ checks (`.github/workflows/ci.yml`). Do not suppress diagnostics; fix the cause.
 
 ## Workflow
 
