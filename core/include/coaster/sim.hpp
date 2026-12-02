@@ -14,6 +14,7 @@
  */
 #pragma once
 
+#include <cstdint>
 #include <vector>
 
 #include "coaster/track.hpp"
@@ -48,15 +49,19 @@ struct TrainState {
 class Simulator {
   public:
     static constexpr double kDt = 0.001;
+    /// Steps per second, 1 / kDt.
+    static constexpr double kStepRate = 1000.0;
 
     /// Place the train at rest with its lead car at `wrap(start_s)`.
-    /// @throws std::invalid_argument if there are no cars, the car mass isn't positive, the
-    ///         pitch is negative, or the train is as long as the track.
+    /// @throws std::invalid_argument if @p start_s isn't finite, there are no cars, the car mass
+    ///         isn't positive, the pitch, `mu_r`, `cda`, `air_density` or `gravity` is negative
+    ///         or non-finite, `com_offset` isn't finite, or the train is as long as the track.
     Simulator(const Track &track, TrainParams params, std::vector<Zone> zones, double start_s);
 
     /// Enable or disable friction, drag and zones; `a` is recomputed for the current state.
     void set_dissipation(Dissipation diss);
     /// Set the speed (m/s along +s); `a` is recomputed for the current state.
+    /// @throws std::invalid_argument if @p speed isn't finite (the state is left unchanged).
     void set_velocity(double speed);
     /// Release the train from the station (consumed by the station zone in Task 5).
     void dispatch();
@@ -88,6 +93,11 @@ class Simulator {
     struct CarPoint {
         Vec3 pos, d1, d2;
     };
+    /// Generalized mass and potential energy Σ m·g·z of the current configuration.
+    struct EnergyTerms {
+        double gen_mass;
+        double potential;
+    };
     /// Per-car terms of the wheel-load force `F = force0 + mass_d1·a`, and its unit tangent.
     struct CarLoad {
         Vec3 force0;
@@ -101,6 +111,7 @@ class Simulator {
     [[nodiscard]] double car_arc(int index, double lead_arc) const;
     /// Solve for the acceleration at @p phase seeded with @p seed; updates last_iterations_.
     double accel_at(Phase phase, double seed);
+    [[nodiscard]] EnergyTerms energy_terms() const;
     /// Recompute `state_.a` at the current state and reset the iteration count to that solve.
     void refresh_accel();
 
@@ -110,6 +121,7 @@ class Simulator {
     Dissipation dissipation_;
     TrainState state_;
     bool dispatched_ = false;
+    std::int64_t steps_ = 0; ///< Steps taken; t = steps_ / kStepRate exactly.
     int last_iterations_ = 0;
     std::vector<CarLoad> loads_; ///< Scratch for accel_at, sized to the car count.
 };

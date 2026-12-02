@@ -5,6 +5,7 @@
  *        the train state as cars wrap past `s = 0` (Review Focus 3).
  */
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <stdexcept>
 #include <vector>
@@ -49,6 +50,39 @@ TEST_CASE("sim_gravity: constructor rejects an empty or overlong train") {
     TrainParams too_long;
     too_long.car_pitch = track.length();
     CHECK_THROWS_AS(Simulator(track, too_long, {}, 0.0), std::invalid_argument);
+}
+
+TEST_CASE("sim_gravity: non-finite start or speed is rejected") {
+    const Track track = flat_circle(30.0);
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    CHECK_THROWS_AS(Simulator(track, TrainParams{}, {}, nan), std::invalid_argument);
+    CHECK_THROWS_AS(Simulator(track, TrainParams{}, {}, inf), std::invalid_argument);
+    Simulator sim(track, TrainParams{}, {}, 0.0);
+    CHECK_THROWS_AS(sim.set_velocity(nan), std::invalid_argument);
+    CHECK_THROWS_AS(sim.set_velocity(-inf), std::invalid_argument);
+    CHECK(sim.state().v == 0.0); // a rejected speed leaves the state untouched
+}
+
+TEST_CASE("sim_gravity: negative or non-finite physical parameters are rejected") {
+    const Track track = flat_circle(30.0);
+    const auto rejects = [&](auto mutate) {
+        TrainParams params;
+        mutate(params);
+        CHECK_THROWS_AS(Simulator(track, params, {}, 0.0), std::invalid_argument);
+    };
+    rejects([](TrainParams &prm) { prm.mu_r = -0.001; });
+    rejects([](TrainParams &prm) { prm.cda = -1.0; });
+    rejects([](TrainParams &prm) { prm.air_density = -1.2; });
+    rejects([](TrainParams &prm) { prm.gravity = -9.8; });
+    rejects([](TrainParams &prm) { prm.com_offset = std::numeric_limits<double>::quiet_NaN(); });
+}
+
+TEST_CASE("sim_gravity: elapsed time is an exact multiple of the step") {
+    const Track track = straight(1000.0);
+    Simulator sim = conservative_sim(track, TrainParams{}, 50.0, 0.0);
+    sim.step_n(600000);
+    CHECK(sim.state().t == 600.0);
 }
 
 TEST_CASE("sim_gravity: speed is constant on a straight for 10 s") {

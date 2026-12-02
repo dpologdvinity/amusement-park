@@ -38,19 +38,32 @@ double sign0(double val) {
     return 0.0;
 }
 
+/// True for finite values >= 0 (false for NaN and infinities).
+bool non_negative(double val) { return std::isfinite(val) && val >= 0.0; }
+
 } // namespace
 
 Simulator::Simulator(const Track &track, TrainParams params, std::vector<Zone> zones,
                      double start_s)
     : track_(&track), params_(params), zones_(std::move(zones)) {
+    if (!std::isfinite(start_s)) {
+        throw std::invalid_argument("Simulator: start_s must be finite");
+    }
     if (params_.cars < 1) {
         throw std::invalid_argument("Simulator: need at least one car");
     }
     if (!(params_.car_mass() > 0.0)) {
         throw std::invalid_argument("Simulator: car mass must be positive");
     }
-    if (!(params_.car_pitch >= 0.0)) {
+    if (!non_negative(params_.car_pitch)) {
         throw std::invalid_argument("Simulator: car pitch must be non-negative");
+    }
+    if (!std::isfinite(params_.com_offset) || !non_negative(params_.mu_r) ||
+        !non_negative(params_.cda) || !non_negative(params_.air_density) ||
+        !non_negative(params_.gravity)) {
+        throw std::invalid_argument(
+            "Simulator: com_offset must be finite; mu_r, cda, air_density and gravity must be "
+            "finite and non-negative");
     }
     if (static_cast<double>(params_.cars - 1) * params_.car_pitch >= track.length()) {
         throw std::invalid_argument("Simulator: train is as long as the track");
@@ -66,6 +79,9 @@ void Simulator::set_dissipation(Dissipation diss) {
 }
 
 void Simulator::set_velocity(double speed) {
+    if (!std::isfinite(speed)) {
+        throw std::invalid_argument("Simulator: speed must be finite");
+    }
     state_.v = speed;
     refresh_accel();
 }
@@ -170,7 +186,9 @@ void Simulator::step() {
     state_.s = wrapped;
     state_.v = vel1;
     state_.lap = lap;
-    state_.t += kDt;
+    ++steps_;
+    // Divide by the rate instead of accumulating kDt, so t is the correctly rounded step time.
+    state_.t = static_cast<double>(steps_) / kStepRate;
     state_.a = accel_at({.s = state_.s, .v = state_.v}, seed);
 }
 
@@ -180,22 +198,22 @@ void Simulator::step_n(int count) {
     }
 }
 
-double Simulator::generalized_mass() const {
-    double gen_mass = 0.0;
-    for (int i = 0; i < params_.cars; ++i) {
-        const CarPoint car = car_point(car_arc(i, state_.s));
-        gen_mass += params_.car_mass() * dot(car.d1, car.d1);
-    }
-    return gen_mass;
-}
+double Simulator::generalized_mass() const { return energy_terms().gen_mass; }
 
 double Simulator::mechanical_energy() const {
-    double potential = 0.0;
+    const EnergyTerms terms = energy_terms();
+    return (0.5 * terms.gen_mass * state_.v * state_.v) + terms.potential;
+}
+
+Simulator::EnergyTerms Simulator::energy_terms() const {
+    EnergyTerms terms{.gen_mass = 0.0, .potential = 0.0};
+    const double mass = params_.car_mass();
     for (int i = 0; i < params_.cars; ++i) {
         const CarPoint car = car_point(car_arc(i, state_.s));
-        potential += params_.car_mass() * params_.gravity * car.pos.z;
+        terms.gen_mass += mass * dot(car.d1, car.d1);
+        terms.potential += mass * params_.gravity * car.pos.z;
     }
-    return (0.5 * generalized_mass() * state_.v * state_.v) + potential;
+    return terms;
 }
 
 } // namespace coaster
