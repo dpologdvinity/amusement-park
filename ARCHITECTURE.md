@@ -23,7 +23,9 @@ data/ride-of-steel/profile.json ─┼─► track builder (C++) ─► baked tr
 | `tools/calibrate` | C++ CLI (native) | Runs a full ride headless and prints the element timeline, speeds, and g-forces against the spec targets. |
 | `web/` | TypeScript, Vite, Three.js | Loads the WASM core and the baked track, steps the sim, and renders. |
 
-Currently implemented: `core/` (`coaster::Vec3`) and the test/CI skeleton. The rest follows the
+Currently implemented in `core/`: `Vec3`, the sampled closed `Track` (quintic Hermite `eval`, `wrap`),
+feature `Zone`s and `Marker`s, and the baked-track binary format (`serialize_baked` / `parse_baked`),
+plus the test/CI skeleton. The rest follows the
 [physics core plan](docs/plans/2026-12-01-physics-core.md).
 
 ## Module boundary rule

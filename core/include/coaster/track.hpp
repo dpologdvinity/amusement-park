@@ -1,0 +1,58 @@
+/**
+ * @file track.hpp
+ * @brief Sampled closed track: uniform samples of the heartline plus orientation, with
+ *        quintic Hermite evaluation at any arc length.
+ *
+ * `s` is 3D arc length along the heartline from the lift crest, increasing in the direction of
+ * travel; the loop is closed so `s` wraps modulo `length()`. Each sample stores position,
+ * first and second derivative with respect to `s`, and the same for the rider "up" vector.
+ */
+#pragma once
+
+#include <vector>
+
+#include "coaster/vec3.hpp"
+
+namespace coaster {
+
+/// One stored sample. `s` is its arc length; derivatives are with respect to `s`.
+struct TrackSample {
+    double s;
+    Vec3 pos, d1, d2;
+    Vec3 up, up_d1, up_d2;
+};
+
+/// Interpolated track state at some `s` (derivatives with respect to `s`).
+struct TrackPoint {
+    Vec3 pos, d1, d2;
+    Vec3 up, up_d1, up_d2;
+};
+
+/// Closed, uniformly sampled track.
+class Track {
+  public:
+    /// @param samples Uniformly spaced samples with `samples[0].s == 0`; sample k sits at
+    /// k*spacing.
+    /// @param length Total loop length; must equal `samples.size() * spacing` (closed loop).
+    /// @throws std::invalid_argument on fewer than 4 samples, non-uniform spacing (> 1e-9),
+    ///         `samples[0].s != 0`, or a length that does not close the loop.
+    Track(std::vector<TrackSample> samples, double length);
+
+    [[nodiscard]] double length() const { return length_; }
+    [[nodiscard]] double spacing() const { return spacing_; }
+    [[nodiscard]] const std::vector<TrackSample> &samples() const { return samples_; }
+
+    /// Map any `s` into [0, length).
+    [[nodiscard]] double wrap(double arc) const;
+
+    /// Quintic Hermite evaluation at `s` (wrapped first). `d1` and `d2` are the derivatives of
+    /// the interpolant, so they are consistent with `pos`.
+    [[nodiscard]] TrackPoint eval(double arc) const;
+
+  private:
+    std::vector<TrackSample> samples_;
+    double length_;
+    double spacing_ = 0.0;
+};
+
+} // namespace coaster

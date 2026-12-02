@@ -1,0 +1,194 @@
+/**
+ * @file test_track.cpp
+ * @brief Unit tests for coaster::Track: construction checks, wrapping, and quintic Hermite eval.
+ */
+#include <cmath>
+#include <numbers>
+#include <random>
+#include <stdexcept>
+#include <vector>
+
+#include "coaster/track.hpp"
+#include "doctest/doctest.h"
+#include "support/test_tracks.hpp"
+
+using namespace coaster;
+using namespace coaster::test;
+
+namespace {
+
+double dist(const Vec3 &lhs, const Vec3 &rhs) { return norm(lhs - rhs); }
+
+/// Analytic point on flat_circle(radius): left turn from the origin heading +x.
+TrackPoint circle_point(double radius, double arc) {
+    const double phi = arc / radius;
+    return {
+        .pos = {radius * std::sin(phi), radius * (1.0 - std::cos(phi)), 0.0},
+        .d1 = {std::cos(phi), std::sin(phi), 0.0},
+        .d2 = {-std::sin(phi) / radius, std::cos(phi) / radius, 0.0},
+        .up = {0, 0, 1},
+        .up_d1 = {0, 0, 0},
+        .up_d2 = {0, 0, 0},
+    };
+}
+
+std::vector<TrackSample> line_samples(std::size_t count, double spacing) {
+    std::vector<TrackSample> out;
+    for (std::size_t i = 0; i < count; ++i) {
+        const double arc = static_cast<double>(i) * spacing;
+        out.push_back({.s = arc,
+                       .pos = {arc, 0, 0},
+                       .d1 = {1, 0, 0},
+                       .d2 = {0, 0, 0},
+                       .up = {0, 0, 1},
+                       .up_d1 = {0, 0, 0},
+                       .up_d2 = {0, 0, 0}});
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("track: flat circle matches the analytic position and curvature at random s") {
+    const double radius = 30.0;
+    const Track track = flat_circle(radius);
+    std::mt19937 rng(12345);
+    std::uniform_real_distribution<double> pick(0.0, track.length());
+    for (int i = 0; i < 1000; ++i) {
+        const double arc = pick(rng);
+        const TrackPoint got = track.eval(arc);
+        const TrackPoint want = circle_point(radius, arc);
+        CHECK(dist(got.pos, want.pos) < 1e-6);
+        CHECK(dist(got.d1, want.d1) < 1e-6);
+        CHECK(dist(got.d2, want.d2) < 1e-5);
+        CHECK(dist(got.up, want.up) < 1e-9);
+    }
+}
+
+TEST_CASE("track: length and spacing are reported") {
+    const Track track = flat_circle(30.0);
+    CHECK(track.length() == doctest::Approx(2.0 * std::numbers::pi * 30.0));
+    CHECK(track.spacing() <= kTestSpacing);
+    CHECK(track.spacing() > 0.99 * kTestSpacing);
+    CHECK(static_cast<double>(track.samples().size()) * track.spacing() ==
+          doctest::Approx(track.length()));
+}
+
+TEST_CASE("track: wrap maps any s into the range 0 to length") {
+    const Track track = flat_circle(30.0);
+    const double len = track.length();
+    CHECK(track.wrap(-1.0) == len - 1.0);
+    CHECK(track.wrap(0.0) == 0.0);
+    CHECK(track.wrap(len) == 0.0);
+    CHECK(track.wrap((2.0 * len) + 0.5) == doctest::Approx(0.5));
+    CHECK(track.wrap(-1e-20) < len);
+}
+
+TEST_CASE("track: eval wraps s so cars behind the lead car past s = 0 evaluate at L - d") {
+    const Track track = flat_circle(30.0);
+    const double len = track.length();
+    CHECK(dist(track.eval(len + 0.3).pos, track.eval(0.3).pos) < 1e-9);
+    CHECK(dist(track.eval(-0.7).pos, track.eval(len - 0.7).pos) < 1e-9);
+    CHECK(dist(track.eval(-0.7).d1, circle_point(30.0, len - 0.7).d1) < 1e-6);
+}
+
+TEST_CASE("track: eval is continuous across the s = 0 seam") {
+    const Track track = flat_circle(30.0);
+    const double len = track.length();
+    const TrackPoint after = track.eval(1e-9);
+    const TrackPoint before = track.eval(len - 1e-9);
+    CHECK(dist(after.pos, before.pos) < 1e-6);
+    CHECK(dist(after.d1, before.d1) < 1e-6);
+    CHECK(dist(after.d2, before.d2) < 1e-6);
+    CHECK(dist(after.up, before.up) < 1e-6);
+}
+
+TEST_CASE("track: eval reproduces a quintic polynomial exactly inside a segment") {
+    // Quintic Hermite interpolation must be exact for any degree-5 polynomial.
+    const auto poly = [](double arc) {
+        const double val = (0.01 * std::pow(arc, 5)) - (0.2 * std::pow(arc, 3)) + arc;
+        const double d1 = (0.05 * std::pow(arc, 4)) - (0.6 * arc * arc) + 1.0;
+        const double d2 = (0.2 * std::pow(arc, 3)) - (1.2 * arc);
+        return TrackPoint{.pos = {val, 0, 0},
+                          .d1 = {d1, 0, 0},
+                          .d2 = {d2, 0, 0},
+                          .up = {0, val, 0},
+                          .up_d1 = {0, d1, 0},
+                          .up_d2 = {0, d2, 0}};
+    };
+    const Track track = make_track(poly, 10.0, 1.0);
+    for (const double arc : {0.0, 0.25, 1.5, 4.9, 8.75}) {
+        const TrackPoint got = track.eval(arc);
+        const TrackPoint want = poly(arc);
+        CHECK(dist(got.pos, want.pos) < 1e-9);
+        CHECK(dist(got.d1, want.d1) < 1e-9);
+        CHECK(dist(got.d2, want.d2) < 1e-9);
+        CHECK(dist(got.up, want.up) < 1e-9);
+        CHECK(dist(got.up_d1, want.up_d1) < 1e-9);
+        CHECK(dist(got.up_d2, want.up_d2) < 1e-9);
+    }
+}
+
+TEST_CASE("track: generators return derivatives consistent with their positions") {
+    const double grav = 9.80665;
+    const std::vector<Track> tracks = {
+        straight(50.0),           incline(0.3, 80.0),         flat_circle(12.0),
+        banked_circle(40.0, 0.6), parabola_crest(12.0, grav),
+    };
+    const double step = 1e-5;
+    for (const Track &track : tracks) {
+        const double lo = 5.0;
+        const double hi = std::min(track.length() - 5.0, 45.0);
+        for (double arc = lo; arc < hi; arc += 3.1) {
+            const TrackPoint mid = track.eval(arc);
+            const TrackPoint fwd = track.eval(arc + step);
+            const TrackPoint bwd = track.eval(arc - step);
+            CHECK(dist((fwd.pos - bwd.pos) / (2 * step), mid.d1) < 1e-6);
+            CHECK(dist((fwd.d1 - bwd.d1) / (2 * step), mid.d2) < 1e-5);
+            CHECK(dist((fwd.up - bwd.up) / (2 * step), mid.up_d1) < 1e-6);
+            CHECK(dist((fwd.up_d1 - bwd.up_d1) / (2 * step), mid.up_d2) < 1e-5);
+            CHECK(norm(mid.d1) == doctest::Approx(1.0).epsilon(1e-9));
+            CHECK(dot(mid.d1, mid.up) == doctest::Approx(0.0).scale(1.0));
+        }
+    }
+}
+
+TEST_CASE("track: banked circle rolls up toward the centre of the turn") {
+    const double bank = 0.6;
+    const TrackPoint pnt = banked_circle(40.0, bank).eval(0.0);
+    // At the origin the track heads +x and the centre of the left turn is +y.
+    CHECK(pnt.up.y == doctest::Approx(std::sin(bank)));
+    CHECK(pnt.up.z == doctest::Approx(std::cos(bank)));
+}
+
+TEST_CASE("track: parabola crest has curvature g / v0^2 at the apex and is horizontal there") {
+    const double speed = 12.0;
+    const double grav = 9.80665;
+    const TrackPoint apex = parabola_crest(speed, grav).eval(kParabolaApexS);
+    CHECK(apex.d1.x == doctest::Approx(1.0));
+    CHECK(apex.d1.z == doctest::Approx(0.0).scale(1.0));
+    CHECK(apex.d2.z == doctest::Approx(-grav / (speed * speed)));
+}
+
+TEST_CASE("track: constructor rejects fewer than 4 samples") {
+    CHECK_THROWS_AS(Track(line_samples(3, 1.0), 3.0), std::invalid_argument);
+}
+
+TEST_CASE("track: constructor rejects non-uniform spacing") {
+    std::vector<TrackSample> samples = line_samples(8, 1.0);
+    samples[4].s += 0.01;
+    CHECK_THROWS_AS(Track(samples, 8.0), std::invalid_argument);
+}
+
+TEST_CASE("track: constructor rejects samples[0].s != 0") {
+    std::vector<TrackSample> samples = line_samples(8, 1.0);
+    for (TrackSample &smp : samples) {
+        smp.s += 0.5;
+    }
+    CHECK_THROWS_AS(Track(samples, 8.0), std::invalid_argument);
+}
+
+TEST_CASE("track: constructor rejects a length that does not close the loop") {
+    CHECK_THROWS_AS(Track(line_samples(8, 1.0), 9.0), std::invalid_argument);
+    CHECK_NOTHROW(Track(line_samples(8, 1.0), 8.0));
+}

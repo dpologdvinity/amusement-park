@@ -18,7 +18,8 @@ if [ "${#src[@]}" -gt 0 ]; then
     cppcheck --enable=warning,performance --error-exitcode=1 --quiet "${src[@]}"
     echo "== clang-tidy"
     [ -f build/native-release/compile_commands.json ] || cmake --preset native-release >/dev/null
-    run-clang-tidy -quiet -p build/native-release "${src[@]}"
+    run-clang-tidy -quiet -p build/native-release \
+        "^$PWD/($(IFS='|'; echo "${src[*]}"))/"
 fi
 
 echo "== actionlint"

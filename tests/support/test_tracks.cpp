@@ -1,0 +1,139 @@
+/**
+ * @file test_tracks.cpp
+ * @brief Closed-form test tracks (straight, incline, circles, parabola) with exact derivatives.
+ */
+#include "support/test_tracks.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <numbers>
+#include <vector>
+
+namespace coaster::test {
+
+namespace {
+
+constexpr std::size_t kMinSamples = 4;
+constexpr double kNewtonTolerance = 1e-14;
+constexpr int kNewtonIterations = 50;
+
+/// Arc length of y = -k x^2 from the apex (x = 0) to x >= 0.
+double parabola_arc(double kay, double xpos) {
+    const double root = std::sqrt(1.0 + (4.0 * kay * kay * xpos * xpos));
+    return 0.5 * ((xpos * root) + (std::asinh(2.0 * kay * xpos) / (2.0 * kay)));
+}
+
+/// Inverse of parabola_arc via Newton's method (derivative of arc length is sqrt(1 + 4k^2x^2)).
+double parabola_x_from_arc(double kay, double arc) {
+    double xpos = arc;
+    for (int i = 0; i < kNewtonIterations; ++i) {
+        const double err = parabola_arc(kay, xpos) - arc;
+        xpos -= err / std::sqrt(1.0 + (4.0 * kay * kay * xpos * xpos));
+        if (std::abs(err) < kNewtonTolerance) {
+            break;
+        }
+    }
+    return xpos;
+}
+
+} // namespace
+
+Track make_track(const std::function<TrackPoint(double)> &func, double length, double ds) {
+    const auto count = std::max(kMinSamples, static_cast<std::size_t>(std::ceil(length / ds)));
+    const double spacing = length / static_cast<double>(count);
+    std::vector<TrackSample> samples;
+    samples.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const double arc = static_cast<double>(i) * spacing;
+        const TrackPoint pnt = func(arc);
+        samples.push_back({.s = arc,
+                           .pos = pnt.pos,
+                           .d1 = pnt.d1,
+                           .d2 = pnt.d2,
+                           .up = pnt.up,
+                           .up_d1 = pnt.up_d1,
+                           .up_d2 = pnt.up_d2});
+    }
+    return {std::move(samples), length};
+}
+
+Track straight(double length) {
+    return make_track(
+        [](double arc) {
+            return TrackPoint{.pos = {arc, 0, 0},
+                              .d1 = {1, 0, 0},
+                              .d2 = {0, 0, 0},
+                              .up = {0, 0, 1},
+                              .up_d1 = {0, 0, 0},
+                              .up_d2 = {0, 0, 0}};
+        },
+        length, kTestSpacing);
+}
+
+Track incline(double angle_rad, double length) {
+    const double cosa = std::cos(angle_rad);
+    const double sina = std::sin(angle_rad);
+    return make_track(
+        [=](double arc) {
+            return TrackPoint{.pos = {arc * cosa, 0, arc * sina},
+                              .d1 = {cosa, 0, sina},
+                              .d2 = {0, 0, 0},
+                              .up = {-sina, 0, cosa},
+                              .up_d1 = {0, 0, 0},
+                              .up_d2 = {0, 0, 0}};
+        },
+        length, kTestSpacing);
+}
+
+Track banked_circle(double radius, double bank_rad) {
+    const double sinb = std::sin(bank_rad);
+    const double cosb = std::cos(bank_rad);
+    return make_track(
+        [=](double arc) {
+            const double phi = arc / radius;
+            const double sinp = std::sin(phi);
+            const double cosp = std::cos(phi);
+            // up = cos(b) z + sin(b) n, with n = (-sin phi, cos phi, 0) pointing to the centre.
+            return TrackPoint{
+                .pos = {radius * sinp, radius * (1.0 - cosp), 0.0},
+                .d1 = {cosp, sinp, 0.0},
+                .d2 = {-sinp / radius, cosp / radius, 0.0},
+                .up = {-sinb * sinp, sinb * cosp, cosb},
+                .up_d1 = {-sinb * cosp / radius, -sinb * sinp / radius, 0.0},
+                .up_d2 = {sinb * sinp / (radius * radius), -sinb * cosp / (radius * radius), 0.0},
+            };
+        },
+        2.0 * std::numbers::pi * radius, kTestSpacing);
+}
+
+Track flat_circle(double radius) { return banked_circle(radius, 0.0); }
+
+Track parabola_crest(double speed, double grav) {
+    // A body leaving the apex horizontally at `speed` follows z = -k x^2 with k = g / (2 v^2).
+    const double kay = grav / (2.0 * speed * speed);
+    return make_track(
+        [=](double arc) {
+            const double sigma = arc - kParabolaApexS;
+            const double xpos = std::copysign(parabola_x_from_arc(kay, std::abs(sigma)), sigma);
+            const double w2 = 1.0 + (4.0 * kay * kay * xpos * xpos);
+            const double wgt = std::sqrt(w2);
+            const double w4 = w2 * w2;
+            const double w7 = w4 * w2 * wgt;
+            const Vec3 d1{.x = 1.0 / wgt, .y = 0.0, .z = -2.0 * kay * xpos / wgt};
+            const Vec3 d2{.x = -4.0 * kay * kay * xpos / w4, .y = 0.0, .z = -2.0 * kay / w4};
+            const Vec3 d3{.x = ((-4.0 * kay * kay) + (48.0 * std::pow(kay, 4) * xpos * xpos)) / w7,
+                          .y = 0.0,
+                          .z = 32.0 * std::pow(kay, 3) * xpos / w7};
+            // "up" is the tangent rotated +90 degrees in the xz plane: (tx, tz) -> (-tz, tx).
+            return TrackPoint{.pos = {xpos, 0.0, -kay * xpos * xpos},
+                              .d1 = d1,
+                              .d2 = d2,
+                              .up = {-d1.z, 0.0, d1.x},
+                              .up_d1 = {-d2.z, 0.0, d2.x},
+                              .up_d2 = {-d3.z, 0.0, d3.x}};
+        },
+        kParabolaLength, kTestSpacing);
+}
+
+} // namespace coaster::test

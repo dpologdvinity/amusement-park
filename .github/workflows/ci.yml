@@ -44,7 +44,8 @@ jobs:
           dirs=(); for d in core trackgen tools; do
             [ -n "$(find "$d" -name '*.cpp' -print -quit 2>/dev/null)" ] && dirs+=("$d")
           done
-          [ "${#dirs[@]}" -eq 0 ] || run-clang-tidy -p build/native-release "${dirs[@]}"
+          [ "${#dirs[@]}" -eq 0 ] || run-clang-tidy -p build/native-release \
+            "^$PWD/($(IFS='|'; echo "${dirs[*]}"))/"
 
   lint:
     runs-on: ubuntu-24.04
