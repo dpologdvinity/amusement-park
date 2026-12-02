@@ -11,6 +11,11 @@
  *   N_i = |F_i − (F_i·t_i) t_i|,  F_i = m(p_i''v² + p_i'a + (0,0,g)),  t_i = p_i'/|p_i'|,
  *   Q_fric = −sign(v)·μ_r·Σ N_i,  Q_drag = −sign(v)·½ρ·C_dA·v².
  * The acceleration solves a = (Q_grav + Q_fric(a) + Q_drag + Q_zones − ½M'v²)/M.
+ *
+ * Q_fric follows the spec: rolling resistance μ_r·N per metre of heartline arc length. By
+ * virtual work, the exact generalized force would weight each N_i by the wheel-contact speed
+ * ratio (|R_i'| for the rail path R = H − h·up). That ratio differs from 1 by O(h·κ), a few
+ * percent in tight valleys, and the calibrated μ_r absorbs it.
  */
 #include "coaster/sim.hpp"
 

@@ -146,3 +146,50 @@ TEST_CASE("sim_dissipation: energy decreases monotonically on a banked circle") 
     CHECK(sim.state().v < 15.0);
     CHECK(sim.state().v > 0.0);
 }
+
+TEST_CASE("sim_dissipation: friction on an incline uses the normal load g cos(theta)") {
+    constexpr double kAngle = 0.3;
+    const TrainParams params;
+    const Track track = incline(kAngle);
+    const double grav = params.gravity;
+    const double mu_r = params.mu_r;
+    SUBCASE("climbing: gravity and friction both decelerate") {
+        const Simulator sim = make_sim(track, params, kFrictionOnly, 100.0, 5.0);
+        const double expected = -grav * (std::sin(kAngle) + (mu_r * std::cos(kAngle)));
+        CHECK(std::abs(sim.state().a - expected) < 1e-9);
+    }
+    SUBCASE("rolling back: friction opposes gravity") {
+        const Simulator sim = make_sim(track, params, kFrictionOnly, 100.0, -5.0);
+        const double expected = -grav * (std::sin(kAngle) - (mu_r * std::cos(kAngle)));
+        CHECK(std::abs(sim.state().a - expected) < 1e-9);
+    }
+}
+
+TEST_CASE("sim_dissipation: friction vanishes on an airtime crest (zero wheel load)") {
+    // At the apex of the free-fall parabola for 12 m/s, a single car has zero wheel load, so
+    // friction must vanish (spec: "friction falls on airtime crests").
+    constexpr double kSpeed = 12.0;
+    TrainParams params;
+    params.cars = 1;
+    params.com_offset = 0.0;
+    params.mu_r = 0.006;
+    const Track track = parabola_crest(kSpeed, params.gravity);
+    const Simulator sim = make_sim(track, params, kFrictionOnly, kParabolaApexS, kSpeed);
+    CHECK(std::abs(sim.state().a) < 1e-6);
+}
+
+TEST_CASE("sim_dissipation: friction with an offset centre of mass on a banked circle") {
+    // With up rolled by b toward the centre, up' = -(sin b / r) H', so the COM path is
+    // p' = f H' with f = 1 - δ sin b / r, and p'' = f H''. Each wheel load is
+    // m sqrt((f v^2/r)^2 + g^2), and M = Σ m f^2, so a = -μ sqrt((f v^2/r)^2 + g^2) / f^2.
+    constexpr double kRadius = 40.0;
+    constexpr double kBank = 0.6;
+    constexpr double kSpeed = 20.0;
+    const TrainParams params; // com_offset = -0.4
+    const Track track = banked_circle(kRadius, kBank);
+    const Simulator sim = make_sim(track, params, kFrictionOnly, 0.0, kSpeed);
+    const double fac = 1.0 - (params.com_offset * std::sin(kBank) / kRadius);
+    const double expected =
+        -params.mu_r * std::hypot(fac * kSpeed * kSpeed / kRadius, params.gravity) / (fac * fac);
+    CHECK(std::abs(sim.state().a - expected) < 1e-9);
+}
