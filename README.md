@@ -6,7 +6,9 @@ A physics-driven roller coaster simulator. The first ride is a front-seat recrea
 **Superman: Ride of Steel** (Six Flags America, Bowie, MD), with train motion computed by a
 real rigid-body physics core written in C/C++ rather than scripted animation.
 
-> **Status:** design phase. See [`docs/specs/`](docs/specs/) for the
+> **Status:** physics core in progress. The track representation and the train dynamics
+> (gravity, friction, drag) are in place, and force zones, rider g-forces and track generation are
+> next ([plan](docs/plans/2026-12-01-physics-core.md)). See [`docs/specs/`](docs/specs/) for the
 > design and [`docs/research/`](docs/research/) for reference data on the real ride.
 
 ## Goals
@@ -16,6 +18,8 @@ real rigid-body physics core written in C/C++ rather than scripted animation.
 - Track first; park surroundings come later.
 
 ## Build and test
+
+Requires CMake ≥ 3.25, Ninja and a C++20 compiler (gcc or clang).
 
 ```sh
 cmake --preset native-debug
