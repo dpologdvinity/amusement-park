@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Data: the Ride of Steel elevation profile is reshaped to meet the physics invariants: a
+  curvature-limited first drop and pull-out, free-fall-shaped hill crests, graded valleys, a
+  climbing helix-2 exit into a slow elevated finale and a descending first brake run, and a lift
+  incline that starts at the chain. The lift-feed tire drive runs at chain speed.
 - Core: brake zones act like eddy-current brakes. They oppose motion in either direction, slow
   a train rolling backward, and never push.
 - Core: stricter input validation:
