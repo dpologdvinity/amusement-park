@@ -116,6 +116,43 @@ TEST_CASE("sim_zones: brake saturates at max_force") {
     CHECK(std::abs(sim.state().a - (-0.6 * params.gravity)) < 1e-9);
 }
 
+TEST_CASE("sim_zones: brake never pushes a train that is slower than its target") {
+    const TrainParams params;
+    const Track track = straight(1000.0);
+    const double max_force = 0.6 * params.gravity * params.total_mass();
+    Simulator sim(track, params,
+                  {whole_track(ZoneKind::Brake, track.length(), 4.0, 3.0, max_force)}, 500.0);
+    sim.set_dissipation(kZonesOnly);
+    for (const double speed : {2.0, -2.0}) {
+        sim.set_velocity(speed);
+        CHECK(sim.state().a == 0.0); // a push would show up as a nonzero acceleration
+    }
+}
+
+TEST_CASE("sim_zones: brake decelerates a train rolling backward without reversing it") {
+    const TrainParams params;
+    const Track track = straight(1000.0);
+    const double max_force = 0.6 * params.gravity * params.total_mass();
+    Simulator sim(track, params,
+                  {whole_track(ZoneKind::Brake, track.length(), 0.0, 3.0, max_force)}, 500.0);
+    sim.set_dissipation(kZonesOnly);
+    sim.set_velocity(-5.0);
+    CHECK(std::abs(sim.state().a - (0.6 * params.gravity)) <
+          1e-9); // saturated, along +s since v < 0
+    double max_speed = sim.state().v;
+    double prev = sim.state().v;
+    bool monotonic = true;
+    for (int i = 0; i < 5000; ++i) {
+        sim.step();
+        monotonic = monotonic && sim.state().v >= prev;
+        prev = sim.state().v;
+        max_speed = std::max(max_speed, sim.state().v);
+    }
+    CHECK(monotonic);
+    CHECK(max_speed <= 1e-9); // never crosses zero
+    CHECK(std::abs(sim.state().v) < 0.01);
+}
+
 TEST_CASE("sim_zones: tire drive pushes up to its target and brakes down to it") {
     const TrainParams params;
     const Track track = straight(1000.0);

@@ -216,21 +216,22 @@ No code. Hard wall-time cap: **30 minutes**. At the cap, write whatever you have
 **Interfaces:**
 - Consumes: `Zone`, `Simulator` (Tasks 3–4).
 - Produces: `Simulator::stopped_in_station() const -> bool`, true when `lap ≥ 1`, the lead car is in a `Station` zone, and `|v| < 0.01` has held for ≥ 1.0 s. Also `Simulator::active_zone_kinds() const -> std::uint8_t`, a bitmask `1 << kind` used by later HUD and calibration code.
-- Zone force `F = clamp(gain·total_mass·(target − v), lo, hi)·w`, added to `Q_zones`, where `w` and the bounds depend on the kind:
+- Zone force `F = clamp(gain·total_mass·(target − v), lo, hi)·w`, added to `Q_zones`, where `w` and the bounds depend on the kind (`Brake` uses the speed-magnitude form below the table):
 
   | Kind | Weight `w` | `lo` | `hi` | Target |
   |---|---|---|---|---|
   | `Chain` | 1 if any car is in the zone, else 0 | 0 | `max_force` | `target_speed` |
   | `TireDrive` | fraction of cars in the zone | `−max_force` | `max_force` | `target_speed` |
-  | `Brake` | fraction of cars in the zone | `−max_force` | 0 | `target_speed` |
+  | `Brake` | fraction of cars in the zone | see below | see below | `target_speed` |
   | `Station` | 1 if the lead car is in the zone | `−max_force` | `max_force` | `target_speed` when `dispatched && lap == 0`, else 0 |
 
-  `Chain` can only push, which gives anti-rollback; `Brake` can only retard.
+  `Chain` can only push, which gives anti-rollback. `Brake` is eddy-current style: `F = −sign(v)·clamp(gain·total_mass·(|v| − target), 0, max_force)·w`. It opposes the motion in either direction, never pushes, and is zero once `|v| ≤ target`, so it also slows a train that rolls backward.
 
 - [ ] **Step 1: Failing tests** `test_sim_zones.cpp`:
   - On `incline(0.49)` (28°) with a chain zone over the whole length (`target 3.3`, `gain 20`, `max_force 120000`), starting at rest, `v` stays within `3.3 ± 0.25` after 3 s and `v ≥ −0.01` throughout.
   - With the same chain and `v0 = 6`, the chain force is 0: `a` equals the gravity-only value.
   - On `straight` with a full-length brake zone (`target 4`, `gain 3`, `max_force = 0.6·g·total_mass`) and `v0 = 30`, `v` never goes below `4 − 1e-6` and reaches `< 4.1` within 10 s.
+  - The same brake does not push a train slower than its target (`a = 0` at `v = ±2`), and with `target 0` and `v0 = −5` it decelerates the backward motion monotonically without reversing it.
   - Station cycle on `flat_circle(40)`:
     - Set up a station zone (`target 1.5`, `gain 2`, `max_force 20000`) on `[0, 30)`, a tire drive (`target 8`) on `[30, 200)`, and a brake to 1.5 on `[200, L)`.
     - Undispatched for 10 s: `v` stays 0.

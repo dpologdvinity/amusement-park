@@ -146,6 +146,15 @@ double Simulator::zone_force(Phase phase) const {
         if (weight == 0.0) {
             continue;
         }
+        const double scale = zone.gain * total_mass;
+        if (zone.kind == ZoneKind::Brake) {
+            // Eddy-current style: opposes the motion in either direction, never pushes, and is
+            // zero once |v| is at or below the target.
+            const double drag =
+                std::clamp(scale * (std::abs(phase.v) - zone.target_speed), 0.0, zone.max_force);
+            force -= weight * sign0(phase.v) * drag;
+            continue;
+        }
         double target = zone.target_speed;
         double lower = -zone.max_force;
         double upper = zone.max_force;
@@ -153,18 +162,16 @@ double Simulator::zone_force(Phase phase) const {
         case ZoneKind::Chain:
             lower = 0.0; // Pushes only, which also stops rollback.
             break;
-        case ZoneKind::Brake:
-            upper = 0.0; // Retards only.
-            break;
         case ZoneKind::Station:
             if (!dispatched_ || lap != 0) {
                 target = 0.0; // Held until dispatched, and holds the train on returning.
             }
             break;
         case ZoneKind::TireDrive:
+        case ZoneKind::Brake: // Handled above.
             break;
         }
-        force += weight * std::clamp(zone.gain * total_mass * (target - phase.v), lower, upper);
+        force += weight * std::clamp(scale * (target - phase.v), lower, upper);
     }
     return force;
 }

@@ -14,6 +14,16 @@ namespace coaster {
 enum class ZoneKind : std::uint8_t { TireDrive = 1, Chain = 2, Brake = 3, Station = 4 };
 
 /// A stretch of track `[s_begin, s_end)` with a speed-regulating force element.
+///
+/// Per kind, with `e = gain · total_mass · (target_speed − v)` and `|force| ≤ max_force`:
+///  - Chain: `max(e, 0)`; pushes only, which gives anti-rollback.
+///  - TireDrive: `e`; pushes or retards toward the target.
+///  - Brake: `−sign(v) · gain · total_mass · max(|v| − target_speed, 0)`; eddy-current style, so it
+///    opposes the motion in either direction (including rolling backward), never pushes, and is
+///    zero once `|v| ≤ target_speed`.
+///  - Station: `e` with the target forced to 0 until the train is dispatched (and on laps after
+///    the first). It only damps speed, so it holds a train still on *level* track; on a slope an
+///    undispatched train creeps at about `g·sin(θ) / gain`. Stations are assumed level.
 struct Zone {
     ZoneKind kind = ZoneKind::Chain;
     double s_begin = 0.0;
