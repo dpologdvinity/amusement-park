@@ -117,7 +117,7 @@ struct MarkerPass {
 };
 
 /// Relative energy drift of one conservative lap (see RideRun) from @p lift; NaN if the
-/// Simulator throws.
+/// Simulator throws or @p max_sim_seconds runs out before the train has travelled a lap.
 double conservative_drift(const BakedTrack &baked, const TrainParams &train, const Marker &lift,
                           double max_sim_seconds) {
     try {
@@ -133,6 +133,9 @@ double conservative_drift(const BakedTrack &baked, const TrainParams &train, con
             const double before = unwrapped(sim.state(), length);
             sim.step();
             travelled += std::abs(unwrapped(sim.state(), length) - before);
+        }
+        if (travelled < length) {
+            return std::numeric_limits<double>::quiet_NaN(); // capped before a full lap
         }
         return std::abs(sim.mechanical_energy() - energy0) / std::abs(energy0);
     } catch (const std::exception &) {
@@ -316,6 +319,7 @@ RideRun run_ride(const BakedTrack &baked, const TrainParams &train, double max_s
 
     RideRun run = meter ? meter->finish() : RideRun{};
     run.length = baked.track.length();
+    run.sim_seconds = sim.state().t;
     run.completed = failure.empty();
     run.failure = std::move(failure);
     run.energy_drift_conservative = conservative_drift(baked, train, *lift, max_sim_seconds);

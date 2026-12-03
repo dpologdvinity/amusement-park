@@ -5,7 +5,6 @@
  *        stall, rather than looping, when a hill is taller than the lift (Review Focus 2).
  */
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -208,9 +207,9 @@ TEST_CASE("run_ride rejects a track without a station or a lift_crest marker") {
 }
 
 // Review Focus 2: a Hill 2 crest at 70 m, above the 64.5 m lift crest, can't be cleared. The ride
-// must end with a STALL report quickly instead of running to the 600 s cap. The track is baked
-// unbanked with bake_track: the banking solver itself simulates laps and can't finish one on this
-// profile, and the bank doesn't change whether the train clears the hill.
+// must end with a STALL report soon after the rollback instead of running to the 600 s cap. The
+// track is baked unbanked with bake_track: the banking solver itself simulates laps and can't
+// finish one on this profile, and the bank doesn't change whether the train clears the hill.
 TEST_CASE("run_ride reports a stall on a profile whose Hill 2 crest is raised to 70 m") {
     using namespace coaster::trackgen;
     const PlanCurve &plan = coaster::test::ride_plan();
@@ -226,14 +225,23 @@ TEST_CASE("run_ride reports a stall on a profile whose Hill 2 crest is raised to
     REQUIRE(Elevation(profile.knots, plan.length()).z(knot->sh) == doctest::Approx(70.0));
     const BakedTrack baked = bake_track(plan, profile, [](double /*arc*/) { return 0.0; });
 
-    // The wall-time cap covers the ride itself, the code under test; the plan fit and bake above
-    // are a fixed set-up cost.
-    const auto wall_start = std::chrono::steady_clock::now();
-    const RideRun run = coaster::calibrate::run_ride(baked, profile.train);
-    const double wall_seconds =
-        std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_start).count();
+    constexpr double kCap = 600.0;
+    const RideRun run = coaster::calibrate::run_ride(baked, profile.train, kCap);
     CHECK_FALSE(run.completed);
-    CHECK_MESSAGE(run.failure.starts_with("STALL at s="), run.failure);
-    CHECK_MESSAGE(wall_seconds < 30.0, "run_ride took " << wall_seconds << " s");
+    REQUIRE_MESSAGE(run.failure.starts_with("STALL at s="), run.failure);
+    // Detected well before the time cap (simulated time, so the check is deterministic): the
+    // stall comes about 0.5 s after the train rolls back, near 85 s of simulated ride.
+    CHECK(run.sim_seconds > 0.0);
+    CHECK(run.sim_seconds < 0.25 * kCap);
+    // The train rolls back on the Hill 2 approach: past the drop bottom, short of the crest.
+    const auto s_of = [&](const char *name) {
+        const auto mark = std::ranges::find_if(baked.markers,
+                                               [&](const Marker &mrk) { return mrk.name == name; });
+        REQUIRE(mark != baked.markers.end());
+        return mark->s;
+    };
+    const double stall_s = std::stod(run.failure.substr(std::string("STALL at s=").size()));
+    CHECK(stall_s > s_of("drop_bottom"));
+    CHECK(stall_s < s_of("hill2_crest"));
     CHECK_FALSE(find(score(run, baked, false), "C10").pass);
 }

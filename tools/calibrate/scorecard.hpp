@@ -34,6 +34,7 @@ struct RideRun {
     bool completed = false; ///< Stopped in the station after a full lap.
     /// Why the ride did not complete: "STALL at s=…", "TIMEOUT" or "EXCEPTION: …"; empty if it did.
     std::string failure;
+    double sim_seconds = 0.0;   ///< Simulated time when the ride ended (s).
     double chain_seconds = 0.0; ///< Time the lead car spends inside Chain zones (s).
     double max_speed = 0.0;     ///< Largest `ṡ` (m/s).
     double length = 0.0;        ///< Track length `L` (m).
@@ -47,7 +48,8 @@ struct RideRun {
     /// elements, not geometry).
     double max_zone_g_step = 0.0;
     /// `|E_end − E_0| / E_0` of a separate lap with all dissipation off, started at the lift crest
-    /// at 5 m/s; NaN if that run threw.
+    /// at 5 m/s and ended after one track length of travel; NaN if that run threw or hit the
+    /// time cap first.
     double energy_drift_conservative = 0.0;
     /// Seconds from the lift crest to each marker the lead car reached, in the order reached.
     std::vector<std::pair<std::string, double>> marker_t_crest;
