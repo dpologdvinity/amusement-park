@@ -1,30 +1,30 @@
 # Local pre-commit hooks. Install with: pre-commit install
-# Heavy checks (clang-tidy, cppcheck) live in scripts/lint.sh and CI.
+# Every hook calls scripts/lint.sh, the single source of lint configuration shared with CI. Only
+# the fast steps run per commit; cppcheck and clang-tidy run via scripts/lint.sh and CI.
 repos:
   - repo: local
     hooks:
       - id: clang-format
         name: clang-format
-        entry: scripts/llvm-tool.sh clang-format --dry-run --Werror
+        entry: scripts/lint.sh format
         language: system
         files: '^(core|trackgen|tools|tests)/.*\.(cpp|hpp)$'
       - id: actionlint
         name: actionlint
-        entry: actionlint
+        entry: scripts/lint.sh actionlint
         language: system
         files: '^\.github/workflows/'
       - id: zizmor
         name: zizmor
-        entry: zizmor --quiet
+        entry: scripts/lint.sh zizmor
         language: system
         files: '^\.github/.*\.ya?ml$'
       - id: shellcheck
         name: shellcheck
-        entry: shellcheck
+        entry: scripts/lint.sh shell
         language: system
         files: '\.sh$'
       - id: codespell
         name: codespell
-        entry: scripts/spellcheck.sh
+        entry: scripts/lint.sh spell
         language: system
-        # No `files` filter: spellcheck.sh picks the same targets as scripts/lint.sh.
