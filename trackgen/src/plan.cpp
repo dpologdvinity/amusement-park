@@ -923,8 +923,20 @@ double PlanCurve::curvature(double arc) const { return turn_rate(sigma(arc)); }
 double PlanCurve::heading(double arc) const {
     // Each whole lap adds 2π·turns; within a lap σ runs from origin_ to origin_ + L, and past
     // L the heading continues by another 2π·turns.
-    const double laps = std::floor(arc / length_);
-    const double rel = wrap(arc - (laps * length_), length_);
+    // The residual and the lap count are derived together: floating-point rounding can leave
+    // `arc - laps·L` at exactly L (e.g. arc = -1e-16 gives laps = -1, rel = L), in which case the
+    // residual becomes 0 and the lap is counted as complete, so the result is continuous at the
+    // seam.
+    double laps = std::floor(arc / length_);
+    double rel = arc - (laps * length_);
+    if (rel < 0.0) {
+        laps -= 1.0;
+        rel += length_;
+    }
+    if (rel >= length_) {
+        laps += 1.0;
+        rel = 0.0;
+    }
     const double sig = origin_ + rel;
     const double base = kTwoPi * turns_ * laps;
     return base + (sig < length_ ? theta(sig) : theta(sig - length_) + (kTwoPi * turns_));

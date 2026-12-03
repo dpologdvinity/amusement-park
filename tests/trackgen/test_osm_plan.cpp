@@ -116,7 +116,8 @@ TEST_CASE("trackgen plan: fits a polygon with a circle of the same radius") {
     const PlanCurve plan = fit_plan(polygon(36, 50.0), {});
     CHECK(plan.length() == doctest::Approx(2.0 * std::numbers::pi * 50.0).epsilon(0.002));
     for (double arc = 0.0; arc < plan.length(); arc += 1.0) {
-        CHECK(plan.curvature(arc) == doctest::Approx(1.0 / 50.0).epsilon(0.02));
+        const double kappa = plan.curvature(arc);
+        CHECK(std::abs(kappa - 0.02) <= 0.02 * 0.02);
     }
     CHECK(dist(plan.point(0.0), {50.0, 0.0}) < 0.05);
 }
@@ -329,6 +330,8 @@ TEST_CASE("trackgen plan: from_heading builds a closed circle and rejects an ope
     CHECK(circle.heading((2.0 * len) + 10.0) - circle.heading(10.0) ==
           doctest::Approx(4.0 * std::numbers::pi));
     CHECK(circle.heading(-len) - circle.heading(0.0) == doctest::Approx(-2.0 * std::numbers::pi));
+    // A tiny negative arc whose residual rounds to L must not keep the extra -1 lap.
+    CHECK(circle.heading(-1e-16) == doctest::Approx(circle.heading(0.0)));
 
     // A straight line (no turns) does not close.
     CHECK_THROWS_AS(
