@@ -53,8 +53,9 @@ struct Marker {
 
 /// Check a zone against a track of length @p track_length. Bounds must be finite and inside
 /// [0, track_length]; their order isn't constrained here. `target_speed` must be finite (and
-/// non-negative for a Brake, whose force would otherwise jump at `v = 0`), and `max_force` and
-/// `gain` finite and non-negative, and `gain` at most `kMaxZoneGain`.
+/// non-negative unless the kind is TireDrive: a negative Brake target makes its force jump at
+/// `v = 0`, a Chain would let the train roll back, a Station would drive it backward), and
+/// `max_force` and `gain` finite and non-negative, and `gain` at most `kMaxZoneGain`.
 /// @throws std::invalid_argument naming the first bad field.
 void validate_zone(const Zone &zone, double track_length);
 

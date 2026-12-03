@@ -30,8 +30,10 @@ void validate_zone(const Zone &zone, double track_length) {
     if (!std::isfinite(zone.target_speed)) {
         reject("target_speed must be finite");
     }
-    if (zone.kind == ZoneKind::Brake && zone.target_speed < 0.0) {
-        reject("a brake's target_speed must be non-negative");
+    // Only a tire drive is signed: a negative target would make a brake force jump at v = 0, let
+    // a chain roll the train back, and make a station drive it backward.
+    if (zone.kind != ZoneKind::TireDrive && zone.target_speed < 0.0) {
+        reject("target_speed must be non-negative for brake, chain and station zones");
     }
     if (!non_negative(zone.max_force)) {
         reject("max_force must be finite and non-negative");

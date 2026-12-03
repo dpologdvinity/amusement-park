@@ -225,7 +225,7 @@ No code. Hard wall-time cap: **30 minutes**. At the cap, write whatever you have
   | `Brake` | fraction of cars in the zone | see below | see below | `target_speed` |
   | `Station` | 1 if the lead car is in the zone | `−max_force` | `max_force` | `target_speed` when `dispatched && lap == 0`, else 0 |
 
-  `Chain` can only push, which gives anti-rollback. `Brake` is eddy-current style: `F = −sign(v)·clamp(gain·total_mass·(|v| − target), 0, max_force)·w`. It opposes the motion in either direction, never pushes, and is zero once `|v| ≤ target`, so it also slows a train that rolls backward.
+  `Chain` can only push, which gives anti-rollback. `Brake` is eddy-current style: `F = −sign(v)·clamp(gain·total_mass·(|v| − target), 0, max_force)·w`. It opposes the motion in either direction, never pushes, and is zero once `|v| ≤ target`, so it also slows a train that rolls backward. `validate_zone` requires `target_speed ≥ 0` for `Brake`, `Chain` and `Station` (a negative target makes the brake force jump at `v = 0`, lets a chain roll the train back, and makes a station drive it backward); only `TireDrive` may have a negative target.
 
 - [ ] **Step 1: Failing tests** `test_sim_zones.cpp`:
   - On `incline(0.49)` (28°) with a chain zone over the whole length (`target 3.3`, `gain 20`, `max_force 120000`), starting at rest, `v` stays within `3.3 ± 0.25` after 3 s and `v ≥ −0.01` throughout.

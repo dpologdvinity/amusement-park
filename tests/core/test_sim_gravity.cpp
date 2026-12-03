@@ -244,8 +244,9 @@ TEST_CASE("sim_gravity: constructor rejects a zone gain that would destabilise R
     CHECK_NOTHROW(Simulator(track, TrainParams{}, {zone}, 0.0));
 }
 
-TEST_CASE("sim_gravity: a brake zone rejects a negative target speed, other kinds allow it") {
-    // The brake force is -sign(v)·f(|v| − target); a negative target would make it jump at v = 0.
+TEST_CASE("sim_gravity: brake, chain and station zones reject a negative target speed") {
+    // A negative target makes the brake force jump at v = 0, lets a chain roll the train back, and
+    // makes a station drive it backward. Only a tire drive is signed.
     const Track track = flat_circle(30.0);
     Zone zone{.kind = ZoneKind::Brake,
               .s_begin = 10.0,
@@ -253,9 +254,14 @@ TEST_CASE("sim_gravity: a brake zone rejects a negative target speed, other kind
               .target_speed = -1.0,
               .max_force = 1000.0,
               .gain = 2.0};
-    CHECK_THROWS_AS(Simulator(track, TrainParams{}, {zone}, 0.0), std::invalid_argument);
-    zone.target_speed = 0.0;
-    CHECK_NOTHROW(Simulator(track, TrainParams{}, {zone}, 0.0));
+    for (const ZoneKind kind : {ZoneKind::Brake, ZoneKind::Chain, ZoneKind::Station}) {
+        CAPTURE(static_cast<int>(kind));
+        zone.kind = kind;
+        zone.target_speed = -1.0;
+        CHECK_THROWS_AS(Simulator(track, TrainParams{}, {zone}, 0.0), std::invalid_argument);
+        zone.target_speed = 0.0;
+        CHECK_NOTHROW(Simulator(track, TrainParams{}, {zone}, 0.0));
+    }
     zone.kind = ZoneKind::TireDrive;
     zone.target_speed = -1.0;
     CHECK_NOTHROW(Simulator(track, TrainParams{}, {zone}, 0.0));
