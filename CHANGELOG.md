@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   RK4 at 1 kHz.
 - Core: chain, tire drive, brake and station force zones, with dispatch and station stop.
 - Core: rider g-forces (vertical, lateral, longitudinal) at the lead car's heartline.
+- Trackgen: OSM plan loading, a G2 heading-spline plan fit (radius ≥ 12 m, exact closure),
+  plan self-crossing detection, and the validated `profile.json` loader with a C2 elevation
+  interpolant.
+- Data: initial Ride of Steel `profile.json` (elevation knots, zones, markers, train).
 
 ### Changed
 

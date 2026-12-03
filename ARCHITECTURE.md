@@ -19,7 +19,7 @@ data/ride-of-steel/profile.json ─┼─► track builder (C++) ─► baked tr
 | Component | Language | Responsibility |
 |---|---|---|
 | `core/` | C++20 library | Track representation, dynamics, rider-force computation. No I/O, no rendering. Builds natively and to WASM. |
-| `trackgen/` | C++20 library (planned) | Build-time track generation: loads the OSM plan and authored profile, fits the plan curve, solves banking, and bakes the `Track`. All file I/O lives here, never in `core/`. |
+| `trackgen/` | C++20 library | Build-time track generation: loads the OSM plan and authored profile, fits the plan curve, solves banking, and bakes the `Track`. All file I/O lives here, never in `core/`. Uses the vendored nlohmann/json. |
 | `tools/trackbuild` | C++ CLI (native) | Turns OSM plan + authored profile into a baked, smooth, banked track. |
 | `tools/calibrate` | C++ CLI (native) | Runs a full ride headless and prints the element timeline, speeds, and g-forces against the spec targets. |
 | `web/` | TypeScript, Vite, Three.js | Loads the WASM core and the baked track, steps the sim, and renders. |
@@ -28,7 +28,15 @@ Currently implemented in `core/`: `Vec3`, the sampled closed `Track` (quintic He
 feature `Zone`s and `Marker`s, the baked-track binary format (`serialize_baked` / `parse_baked`),
 and the 1-DOF Lagrangian train (`TrainParams`, `Simulator`: gravity, rolling friction, drag, force zones, dispatch and
 station stop, RK4 at 1 kHz, laps), rider g-forces (`RiderG`, `rider_g`, `Simulator::rider_g`),
-plus the test/CI skeleton. The rest follows the
+plus the test/CI skeleton.
+
+Currently implemented in `trackgen/`: `load_osm_plan` (GeoJSON loop, equirectangular projection
+about the lift crest); `fit_plan` and `PlanCurve`, a closed plan curve parameterized by horizontal
+arc length `sh`. The curve is stored as a heading spline: θ(sh) is a periodic cubic B-spline,
+position is ∫(cos θ, sin θ), so speed is exactly 1, curvature is C1 and position is C3. It is fitted by
+Levenberg–Marquardt with a radius ≥ 12 m cap, smoothing on dκ/dsh, and exact loop closure.
+`find_plan_crossings` finds the plan self-crossings. `load_profile` validates `profile.json`, and
+`Elevation` is a periodic C2 quintic-Hermite z(sh). The rest follows the
 [physics core plan](docs/plans/2026-12-01-physics-core.md).
 
 ## Module boundary rule

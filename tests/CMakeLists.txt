@@ -10,3 +10,11 @@ target_link_libraries(coaster_tests PRIVATE coaster_core coaster_test_support)
 target_include_directories(coaster_tests PRIVATE ${PROJECT_SOURCE_DIR}/third_party)
 include(${PROJECT_SOURCE_DIR}/third_party/doctest/doctest.cmake)
 doctest_discover_tests(coaster_tests)
+
+# trackgen tests read repository files (OSM export, profile.json) through REPO_ROOT.
+add_executable(trackgen_tests trackgen/fixtures.cpp trackgen/test_osm_plan.cpp
+                              trackgen/test_profile.cpp)
+target_link_libraries(trackgen_tests PRIVATE coaster_trackgen)
+target_include_directories(trackgen_tests PRIVATE ${PROJECT_SOURCE_DIR}/third_party)
+target_compile_definitions(trackgen_tests PRIVATE REPO_ROOT="${CMAKE_SOURCE_DIR}")
+doctest_discover_tests(trackgen_tests)
