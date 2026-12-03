@@ -5,6 +5,7 @@
  *        the train state as cars wrap past `s = 0` (Review Focus 3).
  */
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
@@ -76,6 +77,29 @@ TEST_CASE("sim_gravity: negative or non-finite physical parameters are rejected"
     rejects([](TrainParams &prm) { prm.air_density = -1.2; });
     rejects([](TrainParams &prm) { prm.gravity = -9.8; });
     rejects([](TrainParams &prm) { prm.com_offset = std::numeric_limits<double>::quiet_NaN(); });
+}
+
+TEST_CASE("sim_gravity: car and rider masses must be finite and sensible") {
+    const Track track = flat_circle(30.0);
+    const double inf = std::numeric_limits<double>::infinity();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const auto rejects = [&](auto mutate) {
+        TrainParams params;
+        mutate(params);
+        CHECK_THROWS_AS(Simulator(track, params, {}, 0.0), std::invalid_argument);
+    };
+    rejects([&](TrainParams &prm) { prm.car_mass_empty = inf; });
+    rejects([&](TrainParams &prm) { prm.car_mass_empty = nan; });
+    rejects([](TrainParams &prm) { prm.car_mass_empty = 0.0; });
+    rejects([&](TrainParams &prm) { prm.rider_mass = inf; });
+    rejects([&](TrainParams &prm) { prm.rider_mass = nan; });
+    rejects([](TrainParams &prm) { prm.rider_mass = -75.0; });
+    rejects([](TrainParams &prm) { prm.riders_per_car = -3; }); // car_mass() = 625 > 0
+    rejects([](TrainParams &prm) { prm.rider_mass = 1e308; }); // finite, but the car mass overflows
+    TrainParams empty_riders;
+    empty_riders.riders_per_car = 0;
+    empty_riders.rider_mass = 0.0;
+    CHECK_NOTHROW(Simulator(track, empty_riders, {}, 0.0));
 }
 
 TEST_CASE("sim_gravity: elapsed time is an exact multiple of the step") {
@@ -204,4 +228,64 @@ TEST_CASE("sim_gravity: constructor rejects invalid zones") {
     Zone past_end = good;
     past_end.s_end = track.length() + 5.0;
     CHECK_THROWS_AS(Simulator(track, TrainParams{}, {past_end}, 0.0), std::invalid_argument);
+}
+
+TEST_CASE("sim_gravity: constructor rejects a zone gain that would destabilise RK4") {
+    const Track track = flat_circle(30.0);
+    Zone zone{.kind = ZoneKind::TireDrive,
+              .s_begin = 10.0,
+              .s_end = 20.0,
+              .target_speed = 4.0,
+              .max_force = 1e12,
+              .gain = 3000.0};
+    CHECK_THROWS_AS(Simulator(track, TrainParams{}, {zone}, 0.0), std::invalid_argument);
+    zone.gain = std::nextafter(kMaxZoneGain, 1e9);
+    CHECK_THROWS_AS(Simulator(track, TrainParams{}, {zone}, 0.0), std::invalid_argument);
+    zone.gain = kMaxZoneGain;
+    CHECK_NOTHROW(Simulator(track, TrainParams{}, {zone}, 0.0));
+}
+
+TEST_CASE("sim_gravity: brake, chain and station zones reject a negative target speed") {
+    // A negative target makes the brake force jump at v = 0, lets a chain roll the train back, and
+    // makes a station drive it backward. Only a tire drive is signed.
+    const Track track = flat_circle(30.0);
+    Zone zone{.kind = ZoneKind::Brake,
+              .s_begin = 10.0,
+              .s_end = 20.0,
+              .target_speed = -1.0,
+              .max_force = 1000.0,
+              .gain = 2.0};
+    for (const ZoneKind kind : {ZoneKind::Brake, ZoneKind::Chain, ZoneKind::Station}) {
+        CAPTURE(static_cast<int>(kind));
+        zone.kind = kind;
+        zone.target_speed = -1.0;
+        CHECK_THROWS_AS(Simulator(track, TrainParams{}, {zone}, 0.0), std::invalid_argument);
+        zone.target_speed = 0.0;
+        CHECK_NOTHROW(Simulator(track, TrainParams{}, {zone}, 0.0));
+    }
+    zone.kind = ZoneKind::TireDrive;
+    zone.target_speed = -1.0;
+    CHECK_NOTHROW(Simulator(track, TrainParams{}, {zone}, 0.0));
+}
+
+TEST_CASE("sim_gravity: validate_zone rejects a zone kind outside TireDrive..Station") {
+    // The kind is a baked-format byte, so an out-of-range value must not survive validation.
+    const Track track = flat_circle(30.0);
+    Zone zone{.kind = ZoneKind::TireDrive,
+              .s_begin = 10.0,
+              .s_end = 20.0,
+              .target_speed = 1.0,
+              .max_force = 1000.0,
+              .gain = 2.0};
+    for (const int kind : {0, 5, 99, 255}) {
+        CAPTURE(kind);
+        zone.kind = static_cast<ZoneKind>(static_cast<std::uint8_t>(kind));
+        CHECK_THROWS_AS(validate_zone(zone, track.length()), std::invalid_argument);
+        CHECK_THROWS_AS(Simulator(track, TrainParams{}, {zone}, 0.0), std::invalid_argument);
+    }
+    for (const ZoneKind kind :
+         {ZoneKind::TireDrive, ZoneKind::Chain, ZoneKind::Brake, ZoneKind::Station}) {
+        zone.kind = kind;
+        CHECK_NOTHROW(validate_zone(zone, track.length()));
+    }
 }

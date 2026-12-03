@@ -15,3 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   RK4 at 1 kHz.
 - Core: chain, tire drive, brake and station force zones, with dispatch and station stop.
 - Core: rider g-forces (vertical, lateral, longitudinal) at the lead car's heartline.
+
+### Changed
+
+- Core: brake zones act like eddy-current brakes. They oppose motion in either direction, slow
+  a train rolling backward, and never push.
+- Core: stricter input validation:
+  - zone gain is capped at 100 s⁻¹ to keep RK4 stable
+  - brake, chain and station target speeds must be non-negative
+  - zone kinds must be in range
+  - car and rider masses must be finite and non-negative
+- Core: `Simulator::step()` leaves the state unchanged if its acceleration solve fails, and a
+  non-finite iterate is reported separately from friction non-convergence.

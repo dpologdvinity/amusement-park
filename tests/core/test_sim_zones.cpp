@@ -116,6 +116,43 @@ TEST_CASE("sim_zones: brake saturates at max_force") {
     CHECK(std::abs(sim.state().a - (-0.6 * params.gravity)) < 1e-9);
 }
 
+TEST_CASE("sim_zones: brake never pushes a train that is slower than its target") {
+    const TrainParams params;
+    const Track track = straight(1000.0);
+    const double max_force = 0.6 * params.gravity * params.total_mass();
+    Simulator sim(track, params,
+                  {whole_track(ZoneKind::Brake, track.length(), 4.0, 3.0, max_force)}, 500.0);
+    sim.set_dissipation(kZonesOnly);
+    for (const double speed : {2.0, -2.0}) {
+        sim.set_velocity(speed);
+        CHECK(sim.state().a == 0.0); // a push would show up as a nonzero acceleration
+    }
+}
+
+TEST_CASE("sim_zones: brake decelerates a train rolling backward without reversing it") {
+    const TrainParams params;
+    const Track track = straight(1000.0);
+    const double max_force = 0.6 * params.gravity * params.total_mass();
+    Simulator sim(track, params,
+                  {whole_track(ZoneKind::Brake, track.length(), 0.0, 3.0, max_force)}, 500.0);
+    sim.set_dissipation(kZonesOnly);
+    sim.set_velocity(-5.0);
+    CHECK(std::abs(sim.state().a - (0.6 * params.gravity)) <
+          1e-9); // saturated, along +s since v < 0
+    double max_speed = sim.state().v;
+    double prev = sim.state().v;
+    bool monotonic = true;
+    for (int i = 0; i < 5000; ++i) {
+        sim.step();
+        monotonic = monotonic && sim.state().v >= prev;
+        prev = sim.state().v;
+        max_speed = std::max(max_speed, sim.state().v);
+    }
+    CHECK(monotonic);
+    CHECK(max_speed <= 1e-9); // never crosses zero
+    CHECK(std::abs(sim.state().v) < 0.01);
+}
+
 TEST_CASE("sim_zones: tire drive pushes up to its target and brakes down to it") {
     const TrainParams params;
     const Track track = straight(1000.0);
@@ -264,6 +301,56 @@ TEST_CASE("sim_zones: a station zone spanning the seam drives on lap 0 and holds
     REQUIRE(sim.state().lap == 1);
     sim.step_n(20000);
     CHECK(std::abs(sim.state().v) < 0.05);
+}
+
+TEST_CASE("sim_zones: the acceleration stored by the step that crosses the seam is current") {
+    // The closing solve of a step runs on the wrapped arc length, so the lap it sees must be the
+    // new one: `a` must match a fresh recompute at the same state (set_dissipation refreshes it).
+    const Track track = flat_circle(40.0);
+    const double length = track.length();
+    for (const ZoneKind kind : {ZoneKind::Station, ZoneKind::Brake, ZoneKind::Chain}) {
+        CAPTURE(static_cast<int>(kind));
+        const Zone zone{.kind = kind,
+                        .s_begin = length - 10.0,
+                        .s_end = 10.0,
+                        .target_speed = 1.5,
+                        .max_force = 20000.0,
+                        .gain = 2.0};
+        Simulator sim(track, TrainParams{}, {zone}, length - 0.0005);
+        sim.dispatch();
+        sim.set_velocity(1.0);
+        sim.step();
+        REQUIRE(sim.state().lap == 1);
+        const double stored = sim.state().a;
+        sim.set_dissipation(Dissipation{});
+        CHECK(std::abs(stored - sim.state().a) < 1e-6);
+    }
+}
+
+TEST_CASE("sim_zones: the acceleration stored by a backward seam-crossing step is current") {
+    // Mirror of the forward case: the lead rolls back over s = 0, so the lap drops to -1.
+    // Only the Station force depends on the lap, so the Station case is the one that catches a
+    // wrong lap; the other kinds guard against a stale stored acceleration.
+    const Track track = flat_circle(40.0);
+    const double length = track.length();
+    for (const ZoneKind kind :
+         {ZoneKind::Station, ZoneKind::Brake, ZoneKind::Chain, ZoneKind::TireDrive}) {
+        CAPTURE(static_cast<int>(kind));
+        const Zone zone{.kind = kind,
+                        .s_begin = length - 10.0,
+                        .s_end = 10.0,
+                        .target_speed = 1.5,
+                        .max_force = 20000.0,
+                        .gain = 2.0};
+        Simulator sim(track, TrainParams{}, {zone}, 0.0005);
+        sim.dispatch();
+        sim.set_velocity(-1.0);
+        sim.step();
+        REQUIRE(sim.state().lap == -1);
+        const double stored = sim.state().a;
+        sim.set_dissipation(Dissipation{});
+        CHECK(std::abs(stored - sim.state().a) < 1e-6);
+    }
 }
 
 TEST_CASE("sim_zones: stopped_in_station needs a full second below 0.01 m/s") {

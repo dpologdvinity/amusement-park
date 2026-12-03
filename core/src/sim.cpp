@@ -72,8 +72,15 @@ Simulator::Simulator(const Track &track, TrainParams params, std::vector<Zone> z
     if (params_.cars < 1) {
         throw std::invalid_argument("Simulator: need at least one car");
     }
-    if (!(params_.car_mass() > 0.0)) {
-        throw std::invalid_argument("Simulator: car mass must be positive");
+    if (!std::isfinite(params_.car_mass_empty) || !(params_.car_mass_empty > 0.0)) {
+        throw std::invalid_argument("Simulator: car_mass_empty must be finite and positive");
+    }
+    if (!non_negative(params_.rider_mass) || params_.riders_per_car < 0) {
+        throw std::invalid_argument(
+            "Simulator: rider_mass must be finite and non-negative, riders_per_car non-negative");
+    }
+    if (!std::isfinite(params_.total_mass())) {
+        throw std::invalid_argument("Simulator: train mass overflows");
     }
     if (!non_negative(params_.car_pitch)) {
         throw std::invalid_argument("Simulator: car pitch must be non-negative");
@@ -137,13 +144,22 @@ double Simulator::zone_weight(const Zone &zone, double lead_arc) const {
     return static_cast<double>(inside) / static_cast<double>(params_.cars);
 }
 
-double Simulator::zone_force(Phase phase) const {
+double Simulator::zone_force(const Phase &phase) const {
     const double total_mass = params_.total_mass();
-    const int lap = state_.lap + static_cast<int>(std::floor(phase.s / track_->length()));
+    const int lap = phase.lap + static_cast<int>(std::floor(phase.s / track_->length()));
     double force = 0.0;
     for (const Zone &zone : zones_) {
         const double weight = zone_weight(zone, phase.s);
         if (weight == 0.0) {
+            continue;
+        }
+        const double scale = zone.gain * total_mass;
+        if (zone.kind == ZoneKind::Brake) {
+            // Eddy-current style: opposes the motion in either direction, never pushes, and is
+            // zero once |v| is at or below the target.
+            const double drag =
+                std::clamp(scale * (std::abs(phase.v) - zone.target_speed), 0.0, zone.max_force);
+            force -= weight * sign0(phase.v) * drag;
             continue;
         }
         double target = zone.target_speed;
@@ -153,18 +169,16 @@ double Simulator::zone_force(Phase phase) const {
         case ZoneKind::Chain:
             lower = 0.0; // Pushes only, which also stops rollback.
             break;
-        case ZoneKind::Brake:
-            upper = 0.0; // Retards only.
-            break;
         case ZoneKind::Station:
             if (!dispatched_ || lap != 0) {
                 target = 0.0; // Held until dispatched, and holds the train on returning.
             }
             break;
         case ZoneKind::TireDrive:
+        case ZoneKind::Brake: // Handled above.
             break;
         }
-        force += weight * std::clamp(zone.gain * total_mass * (target - phase.v), lower, upper);
+        force += weight * std::clamp(scale * (target - phase.v), lower, upper);
     }
     return force;
 }
@@ -209,10 +223,10 @@ Simulator::CarPoint Simulator::car_point(double arc) const {
 
 void Simulator::refresh_accel() {
     last_iterations_ = 0;
-    state_.a = accel_at({.s = state_.s, .v = state_.v}, state_.a);
+    state_.a = accel_at({.s = state_.s, .v = state_.v, .lap = state_.lap}, state_.a);
 }
 
-double Simulator::accel_at(Phase phase, double seed) {
+double Simulator::accel_at(const Phase &phase, double seed) {
     const double mass = params_.car_mass();
     const double grav = params_.gravity;
     const Vec3 lift{.x = 0.0, .y = 0.0, .z = grav}; // −(0,0,−g)
@@ -262,17 +276,18 @@ double Simulator::accel_at(Phase phase, double seed) {
 void Simulator::step() {
     constexpr double kHalf = 0.5 * kDt;
     const double arc0 = state_.s;
+    const int lap0 = state_.lap;
     const double vel0 = state_.v;
     const double seed = state_.a;
     last_iterations_ = 0;
 
-    const double acc1 = accel_at({.s = arc0, .v = vel0}, seed);
+    const double acc1 = accel_at({.s = arc0, .v = vel0, .lap = lap0}, seed);
     const double vel2 = vel0 + (kHalf * acc1);
-    const double acc2 = accel_at({.s = arc0 + (kHalf * vel0), .v = vel2}, seed);
+    const double acc2 = accel_at({.s = arc0 + (kHalf * vel0), .v = vel2, .lap = lap0}, seed);
     const double vel3 = vel0 + (kHalf * acc2);
-    const double acc3 = accel_at({.s = arc0 + (kHalf * vel2), .v = vel3}, seed);
+    const double acc3 = accel_at({.s = arc0 + (kHalf * vel2), .v = vel3, .lap = lap0}, seed);
     const double vel4 = vel0 + (kDt * acc3);
-    const double acc4 = accel_at({.s = arc0 + (kDt * vel3), .v = vel4}, seed);
+    const double acc4 = accel_at({.s = arc0 + (kDt * vel3), .v = vel4, .lap = lap0}, seed);
 
     const double arc1 = arc0 + ((kDt / 6.0) * (vel0 + (2.0 * vel2) + (2.0 * vel3) + vel4));
     const double vel1 = vel0 + ((kDt / 6.0) * (acc1 + (2.0 * acc2) + (2.0 * acc3) + acc4));
@@ -289,13 +304,16 @@ void Simulator::step() {
     }
     wrapped = std::max(wrapped, 0.0);
 
+    // The closing solve can throw, so run it before touching state_ (a failed step changes
+    // nothing).
+    const double acc_end = accel_at({.s = wrapped, .v = vel1, .lap = lap}, seed);
     state_.s = wrapped;
     state_.v = vel1;
+    state_.a = acc_end;
     state_.lap = lap;
     ++steps_;
     // Divide by the rate instead of accumulating kDt, so t is the correctly rounded step time.
     state_.t = static_cast<double>(steps_) / kStepRate;
-    state_.a = accel_at({.s = state_.s, .v = state_.v}, seed);
     note_speed();
 }
 

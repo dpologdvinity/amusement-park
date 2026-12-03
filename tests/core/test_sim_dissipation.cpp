@@ -10,6 +10,7 @@
  * diverges.
  */
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -130,6 +131,23 @@ TEST_CASE("sim_dissipation: a divergent implicit solve throws naming s and the i
     CHECK(message.find("did not converge") != std::string::npos);
     CHECK(message.find("s=12.5") != std::string::npos);
     CHECK(message.find("after 20 iterations") != std::string::npos);
+}
+
+TEST_CASE("sim_dissipation: a non-finite implicit iterate is reported as such, naming s") {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    for (const double bad : {nan, inf, -inf}) {
+        std::string message;
+        try {
+            static_cast<void>(
+                solve_implicit([bad](double) { return bad; }, {.seed = 0.0, .arc = 7.5}));
+        } catch (const std::runtime_error &err) {
+            message = err.what();
+        }
+        CHECK(message.find("not finite") != std::string::npos);
+        CHECK(message.find("s=7.5") != std::string::npos);
+        CHECK(message.find("did not converge") == std::string::npos);
+    }
 }
 
 TEST_CASE("sim_dissipation: energy decreases monotonically on a banked circle") {

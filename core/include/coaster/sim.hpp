@@ -1,7 +1,8 @@
 /**
  * @file sim.hpp
  * @brief 1-DOF Lagrangian train simulator (spec section 6.3): gravity, implicit rolling
- *        friction, aerodynamic drag, integrated with fixed-step RK4 at 1 kHz.
+ *        friction, aerodynamic drag and force zones (chain, tire drive, brake, station),
+ *        integrated with fixed-step RK4 at 1 kHz, plus rider g-forces from the integrated state.
  *
  * The coupled train has one degree of freedom: the lead car's heartline arc length `s`. Car `i`
  * (0 = lead) sits at `wrap(s − i·car_pitch)`, with its centre of mass at `p_i = H + δ·up`. The
@@ -57,10 +58,11 @@ class Simulator {
     static constexpr double kStillTime = 1.0;
 
     /// Place the train at rest with its lead car at `wrap(start_s)`.
-    /// @throws std::invalid_argument if @p start_s isn't finite, there are no cars, the car mass
-    ///         isn't positive, the pitch, `mu_r`, `cda`, `air_density` or `gravity` is negative
-    ///         or non-finite, `com_offset` isn't finite, the train is as long as the track, or a
-    ///         zone fails `validate_zone`.
+    /// @throws std::invalid_argument if @p start_s isn't finite, there are no cars,
+    ///         `car_mass_empty` isn't finite and positive, `rider_mass` isn't finite and
+    ///         non-negative, `riders_per_car` is negative, the train mass overflows, the pitch,
+    ///         `mu_r`, `cda`, `air_density` or `gravity` is negative or non-finite, `com_offset`
+    ///         isn't finite, the train is as long as the track, or a zone fails `validate_zone`.
     Simulator(const Track &track, TrainParams params, std::vector<Zone> zones, double start_s);
 
     /// Enable or disable friction, drag and zones; `a` is recomputed for the current state.
@@ -79,7 +81,9 @@ class Simulator {
     [[nodiscard]] std::uint8_t active_zone_kinds() const;
 
     /// Advance one RK4 step of `kDt`.
-    /// @throws std::runtime_error if the implicit friction solve fails to converge.
+    /// @throws std::runtime_error if the implicit friction solve fails to converge or yields a
+    ///         non-finite acceleration, or the generalized mass isn't positive. The state is left
+    ///         as it was before the call.
     void step();
     /// Advance @p count steps (none if count <= 0).
     void step_n(int count);
@@ -98,10 +102,11 @@ class Simulator {
     [[nodiscard]] RiderG rider_g() const;
 
   private:
-    /// A point in phase space: lead-car arc length and speed.
+    /// A point in phase space: lead-car arc length, speed, and the lap that `s` is measured from.
     struct Phase {
         double s;
         double v;
+        int lap; ///< Lap count that applies at `s = 0`, before adding whole turns of `s` beyond L.
     };
     /// Centre-of-mass position and its first two arc-length derivatives for one car.
     struct CarPoint {
@@ -127,13 +132,13 @@ class Simulator {
     /// for Chain (any car inside) and Station (lead car inside), the share of cars inside for
     /// TireDrive and Brake.
     [[nodiscard]] double zone_weight(const Zone &zone, double lead_arc) const;
-    /// Generalized force from all zones at @p phase; the lap is `state_.lap` plus the whole turns
+    /// Generalized force from all zones at @p phase; the lap is `phase.lap` plus the whole turns
     /// that `phase.s` lies beyond [0, L) (RK4 stage arcs can cross the seam before `lap` ticks).
-    [[nodiscard]] double zone_force(Phase phase) const;
+    [[nodiscard]] double zone_force(const Phase &phase) const;
     /// Record whether the train is slower than kStillSpeed, and since which step.
     void note_speed();
     /// Solve for the acceleration at @p phase seeded with @p seed; updates last_iterations_.
-    double accel_at(Phase phase, double seed);
+    double accel_at(const Phase &phase, double seed);
     [[nodiscard]] EnergyTerms energy_terms() const;
     /// Recompute `state_.a` at the current state and reset the iteration count to that solve.
     void refresh_accel();
