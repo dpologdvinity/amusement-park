@@ -327,6 +327,30 @@ TEST_CASE("sim_zones: the acceleration stored by the step that crosses the seam 
     }
 }
 
+TEST_CASE("sim_zones: the acceleration stored by a backward seam-crossing step is current") {
+    // Mirror of the forward case: the lead rolls back over s = 0, so the lap drops to -1.
+    const Track track = flat_circle(40.0);
+    const double length = track.length();
+    for (const ZoneKind kind :
+         {ZoneKind::Station, ZoneKind::Brake, ZoneKind::Chain, ZoneKind::TireDrive}) {
+        CAPTURE(static_cast<int>(kind));
+        const Zone zone{.kind = kind,
+                        .s_begin = length - 10.0,
+                        .s_end = 10.0,
+                        .target_speed = 1.5,
+                        .max_force = 20000.0,
+                        .gain = 2.0};
+        Simulator sim(track, TrainParams{}, {zone}, 0.0005);
+        sim.dispatch();
+        sim.set_velocity(-1.0);
+        sim.step();
+        REQUIRE(sim.state().lap == -1);
+        const double stored = sim.state().a;
+        sim.set_dissipation(Dissipation{});
+        CHECK(std::abs(stored - sim.state().a) < 1e-6);
+    }
+}
+
 TEST_CASE("sim_zones: stopped_in_station needs a full second below 0.01 m/s") {
     const Track track = flat_circle(40.0);
     const double length = track.length();
