@@ -8,9 +8,10 @@ A physics-driven roller coaster simulator. The first ride is a front-seat recrea
 real rigid-body physics core written in C/C++ rather than scripted animation.
 
 > **Status:** physics core in progress. The track representation, the train dynamics (gravity,
-> friction, drag) and the force zones (chain, tire drive, brake, station) are in place, and rider
-> g-forces and track generation are next ([plan](docs/plans/2026-12-01-physics-core.md)). See [`docs/specs/`](docs/specs/) for the
-> design and [`docs/research/`](docs/research/) for reference data on the real ride.
+> friction, drag), the force zones (chain, tire drive, brake, station) and rider g-forces are in
+> place, and track generation is next ([plan](docs/plans/2026-12-01-physics-core.md)). See
+> [`docs/specs/`](docs/specs/) for the design and [`docs/research/`](docs/research/) for reference
+> data on the real ride.
 
 ## Goals
 
