@@ -85,7 +85,7 @@ step_spell() {
         printf '%s\0' "${FILES[@]}"
     else
         git ls-files -z
-    fi | { grep -zvE "$skipped" || true; } | xargs -0 -r codespell
+    fi | { grep -zvE "$skipped" || true; } | xargs -0 -r codespell --
 }
 
 group_cpp() { step_format; step_cppcheck; step_tidy; }

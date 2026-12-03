@@ -13,8 +13,10 @@ permissions:
   contents: read
 
 # A newer push to the same PR supersedes the older run; pushes to master always run to completion.
+# PR runs share a group per PR and cancel superseded runs; every master push gets its own group
+# (keyed by SHA) so no revision's results are dropped from the queue.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
