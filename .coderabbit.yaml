@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# CodeRabbit review settings. Every change reaches master through a pull request, and CodeRabbit
+# reviews each non-draft PR automatically. CI (build matrix + lint) stays the merge gate.
+language: en-US
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!third_party/**"
+    - "!docs/research/raw/**"
+  path_instructions:
+    - path: "core/**"
+      instructions: |
+        Pure C++20 physics core: no third-party runtime dependencies and no file or stream I/O.
+        Units are metres, seconds and kg; x = east, y = north, z = up; gravity acts along -z.
+        `s` is 3D heartline arc length and wraps modulo the track length. Check numerical
+        robustness (NaN/inf, division by zero, wrap seams), determinism of the fixed-step RK4
+        integrator, and that every public function documents what it throws.
+        No forces, speed overrides or keyframes may be added just to hit timing targets.
+    - path: "tests/**"
+      instructions: |
+        doctest unit tests against analytic tracks. Check that tolerances are justified and
+        that each test would fail if the behavior it names were broken (for example a sign
+        error), not just that it passes.
+chat:
+  auto_reply: true
