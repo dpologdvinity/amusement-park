@@ -24,11 +24,11 @@ inline constexpr double kEarthRadius = 6371008.8;
 
 /// Parse @p geojson and return the closed ride loop in local metres.
 ///
-/// Uses the LineString feature that has a `node_ids` property and drops a duplicated closing
-/// point, so the loop is implicitly closed (last point connects back to the first). Coordinates
-/// are projected equirectangularly about the first coordinate (the lift crest), which maps to
-/// (0, 0): `x = R·Δλ·cos φ0`, `y = R·Δφ` with `R = kEarthRadius`. Over the ride's ~300 m footprint
-/// the projection error is far below the OSM mapping error.
+/// Uses the LineString feature that has a `node_ids` property, drops consecutive repeated
+/// points and a duplicated closing point, so the loop is implicitly closed (last point connects
+/// back to the first). Coordinates are projected equirectangularly about the first coordinate (the
+/// lift crest), which maps to (0, 0): `x = R·Δλ·cos φ0`, `y = R·Δφ` with `R = kEarthRadius`. Over
+/// the ride's ~300 m footprint the projection error is far below the OSM mapping error.
 /// @throws std::runtime_error if the JSON is malformed, no such feature exists, or it has fewer
 ///         than 3 distinct finite points.
 std::vector<PlanPoint> load_osm_plan(std::string_view geojson);

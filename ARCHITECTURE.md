@@ -33,7 +33,7 @@ plus the test/CI skeleton.
 Currently implemented in `trackgen/`: `load_osm_plan` (GeoJSON loop, equirectangular projection
 about the lift crest); `fit_plan` and `PlanCurve`, a closed plan curve parameterized by horizontal
 arc length `sh`. The curve is stored as a heading spline: θ(sh) is a periodic cubic B-spline,
-position is ∫(cos θ, sin θ), so speed is exactly 1 and curvature is C2. It is fitted by
+position is ∫(cos θ, sin θ), so speed is exactly 1, curvature is C1 and position is C3. It is fitted by
 Levenberg–Marquardt with a radius ≥ 12 m cap, smoothing on dκ/dsh, and exact loop closure.
 `find_plan_crossings` finds the plan self-crossings. `load_profile` validates `profile.json`, and
 `Elevation` is a periodic C2 quintic-Hermite z(sh). The rest follows the

@@ -5,11 +5,11 @@
  *
  * The curve is represented by its heading: `θ(sh)` is a periodic cubic B-spline plus a linear
  * term `2π·turns·sh/L`, and the position is the integral of the unit tangent
- * `(cos θ, sin θ)`. Speed is therefore exactly 1 (sh *is* arc length), curvature `κ = θ'` is C2,
- * and the position is C4. This is the "smoothing spline on curvature" option of spec section 11:
- * curvature is what riders feel, so it is what the fit controls directly. `fit_plan` caps `|κ|`
- * at `1/min_radius` and penalizes `∫(dκ/dsh)² dsh`, which spreads curvature changes into
- * clothoid-like transitions.
+ * `(cos θ, sin θ)`. Speed is therefore exactly 1 (sh *is* arc length), the heading is C2, curvature
+ * `κ = θ'` is C1 (continuous, with a continuous rate of change), and the position is C3. This is
+ * the "smoothing spline on curvature" option of spec section 11: curvature is what riders feel, so
+ * it is what the fit controls directly. `fit_plan` caps `|κ|` at `1/min_radius` and penalizes
+ * `∫(dκ/dsh)² dsh`, which spreads curvature changes into clothoid-like transitions.
  */
 #pragma once
 
@@ -47,11 +47,12 @@ struct HeadingSpline {
 /// wraps modulo length().
 class PlanCurve {
   public:
-    /// Build from @p spline, with `sh = σ − sh_origin` (mod length). If the heading doesn't
-    /// close the loop exactly, the residual gap is spread linearly over the loop so point() is
-    /// continuous across the wrap (fit_plan keeps that gap below 1e-6 m).
-    /// @throws std::invalid_argument on fewer than 4 coefficients, a non-finite value, or a
-    ///         non-positive length.
+    /// Build from @p spline, with `sh = σ − sh_origin` (mod length). The heading must close the
+    /// loop to within 1e-6 m; that residual gap is spread linearly over the loop so point() is
+    /// continuous across the wrap.
+    /// @throws std::invalid_argument on fewer than 4 coefficients, a non-finite value, a
+    ///         length that is not positive (or too small to split into spans), or a loop that
+    ///         doesn't close.
     static PlanCurve from_heading(HeadingSpline spline, double sh_origin = 0.0);
 
     [[nodiscard]] double length() const { return length_; }
@@ -100,7 +101,8 @@ class PlanCurve {
 /// is then checked rather than the iteration count.
 /// @throws std::runtime_error if the loop closure does not converge, a point away from a
 ///         radius-capped spot stays farther than max_deviation, or the curve strays more than
-///         max_deviation + min_radius from the OSM polyline (min_radius too large for the map).
+///         max_deviation + min_radius from the OSM polyline (min_radius too large for the map),
+///         or its curvature anywhere exceeds 1/min_radius.
 PlanCurve fit_plan(const std::vector<PlanPoint> &osm, const PlanFitOptions &opt);
 
 /// A plan-view self-crossing: the curve passes the same (x, y) at `sh_a < sh_b`.
@@ -113,7 +115,8 @@ struct Crossing {
 /// @p sample_step metres, segment pairs are intersected, and each hit is refined by Newton's
 /// method on `P(sh_a) = P(sh_b)`; unconverged hits are dropped and duplicates (a crossing on a
 /// shared chord endpoint) merged.
-/// @throws std::invalid_argument if @p sample_step is not positive and finite.
+/// @throws std::invalid_argument if @p sample_step is not positive and finite, or would need
+///         more than 10⁷ samples.
 std::vector<Crossing> find_plan_crossings(const PlanCurve &curve, double sample_step = 0.5);
 
 } // namespace coaster::trackgen

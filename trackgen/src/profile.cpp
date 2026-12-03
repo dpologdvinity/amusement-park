@@ -303,7 +303,7 @@ Profile load_profile(std::string_view json_text, double plan_length) {
     json doc;
     try {
         doc = json::parse(json_text);
-    } catch (const json::parse_error &err) {
+    } catch (const json::exception &err) { // syntax errors and out-of-range numbers
         throw std::runtime_error(std::string("profile: invalid JSON: ") + err.what());
     }
     only_keys(doc, {"knots", "zones", "markers", "bank_overrides", "train"}, "");

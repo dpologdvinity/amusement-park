@@ -4,6 +4,7 @@
  */
 #include "trackgen/osm.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <stdexcept>
@@ -35,7 +36,8 @@ const json &loop_coordinates(const json &doc) {
         const json &props = feat["properties"];
         const json &geom = feat["geometry"];
         if (props.is_object() && props.contains("node_ids") && geom.is_object() &&
-            geom.value("type", "") == "LineString" && geom.contains("coordinates") &&
+            geom.contains("type") && geom["type"].is_string() &&
+            geom["type"].get<std::string>() == "LineString" && geom.contains("coordinates") &&
             geom["coordinates"].is_array()) {
             return geom["coordinates"];
         }
@@ -49,7 +51,7 @@ std::vector<PlanPoint> load_osm_plan(std::string_view geojson) {
     json doc;
     try {
         doc = json::parse(geojson);
-    } catch (const json::parse_error &err) {
+    } catch (const json::exception &err) { // syntax errors and out-of-range numbers
         reject(std::string("invalid JSON: ") + err.what());
     }
     const json &coords = loop_coordinates(doc);
@@ -68,9 +70,11 @@ std::vector<PlanPoint> load_osm_plan(std::string_view geojson) {
         }
         lonlat.push_back(deg);
     }
-    // The loop is closed implicitly; drop a repeated closing point.
-    if (lonlat.size() > 1 && lonlat.front().x == lonlat.back().x &&
-        lonlat.front().y == lonlat.back().y) {
+    // Drop consecutive repeats (keeping the first point, the lift crest), then a repeated
+    // closing point: the loop is closed implicitly.
+    const auto same = [](PlanPoint lhs, PlanPoint rhs) { return lhs.x == rhs.x && lhs.y == rhs.y; };
+    lonlat.erase(std::unique(lonlat.begin(), lonlat.end(), same), lonlat.end());
+    while (lonlat.size() > 1 && same(lonlat.front(), lonlat.back())) {
         lonlat.pop_back();
     }
     if (lonlat.size() < 3) {

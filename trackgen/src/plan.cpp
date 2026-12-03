@@ -6,7 +6,8 @@
  * `σ ∈ [0, L)`, with `Bᵢ` the periodic uniform cubic B-splines on `NK` spans of length
  * `h = L/NK` and `W` the loop's turning number. The position is
  * `P(σ) = P₀ + ∫₀^σ (cos θ, sin θ) dσ'`, evaluated span by span with 8-point Gauss–Legendre
- * quadrature (θ is a cubic per span, so this is accurate to rounding). Curvature is `θ'`.
+ * quadrature (θ is a cubic per span, so this is accurate to rounding). Curvature is `θ'`: C1,
+ * and quadratic on each span, so its extremes can be found exactly.
  *
  * Fit. The unknowns are `x = (c₀…c_{NK−1}, L, P₀)`. The fit works in the normalized parameter
  * `τ = σ/L ∈ [0, 1)`, so `θ(τ)` does not depend on `L` and `P(τ) = P₀ + L·∫₀^τ u(θ) dτ'` with
@@ -287,6 +288,34 @@ struct Loop {
 
     /// Curvature (1/m) at τ.
     [[nodiscard]] double curvature(double tau) const { return theta_rate(tau) / len; }
+
+    /// Largest |κ| over the whole loop, exactly: κ is quadratic on each span, so its extremes
+    /// are at the span ends or where the linear dκ/dτ vanishes.
+    [[nodiscard]] double max_abs_curvature() const {
+        double best = 0.0;
+        const auto count = static_cast<double>(coef.size());
+        for (std::size_t sp = 0; sp < coef.size(); ++sp) {
+            const auto idx = grid().active(sp);
+            const auto rate_at = [&](double frac) {
+                double sum = 0.0;
+                const Quad wgt = basis(frac, Order::Second);
+                for (std::size_t slot = 0; slot < 4; ++slot) {
+                    sum += coef[idx.at(slot)] * wgt.at(slot);
+                }
+                return sum;
+            };
+            const double rate0 = rate_at(0.0);
+            const double rate1 = rate_at(1.0);
+            const auto base = static_cast<double>(sp);
+            best = std::max(best, std::abs(curvature(base / count)));
+            best = std::max(best, std::abs(curvature((base + 1.0) / count)));
+            if ((rate0 < 0.0) != (rate1 < 0.0)) {
+                const double root = rate0 / (rate0 - rate1);
+                best = std::max(best, std::abs(curvature((base + root) / count)));
+            }
+        }
+        return best;
+    }
 
     /// Foot point of @p target near @p tau (Newton on (P − d)·P' = 0).
     [[nodiscard]] double project(double tau, PlanPoint target) const {
@@ -833,6 +862,9 @@ PlanCurve PlanCurve::from_heading(HeadingSpline spline, double sh_origin) {
     out.turns_ = spline.turns;
     out.length_ = spline.length;
     out.span_ = spline.length / static_cast<double>(out.coeffs_.size());
+    if (!std::isnormal(out.span_)) {
+        throw std::invalid_argument("PlanCurve: length is too small to split into spans");
+    }
     out.origin_ = wrap(sh_origin, spline.length);
     const std::size_t count = out.coeffs_.size();
     out.span_start_.assign(count + 1, spline.start);
@@ -845,6 +877,10 @@ PlanCurve PlanCurve::from_heading(HeadingSpline spline, double sh_origin) {
         out.span_start_[sp + 1] = out.span_start_[sp] + (sum * out.span_);
     }
     out.gap_ = out.span_start_.back() - spline.start;
+    if (!(norm(out.gap_) <= kMaxClosureGap)) {
+        throw std::invalid_argument("PlanCurve: the heading does not close the loop (gap " +
+                                    std::to_string(norm(out.gap_)) + " m)");
+    }
     return out;
 }
 
@@ -885,9 +921,13 @@ PlanPoint PlanCurve::d2(double arc) const {
 double PlanCurve::curvature(double arc) const { return turn_rate(sigma(arc)); }
 
 double PlanCurve::heading(double arc) const {
-    // σ runs from origin_ to origin_ + L; past L the heading continues by 2π·turns.
-    const double sig = origin_ + wrap(arc, length_);
-    return sig < length_ ? theta(sig) : theta(sig - length_) + (kTwoPi * turns_);
+    // Each whole lap adds 2π·turns; within a lap σ runs from origin_ to origin_ + L, and past
+    // L the heading continues by another 2π·turns.
+    const double laps = std::floor(arc / length_);
+    const double rel = wrap(arc - (laps * length_), length_);
+    const double sig = origin_ + rel;
+    const double base = kTwoPi * turns_ * laps;
+    return base + (sig < length_ ? theta(sig) : theta(sig - length_) + (kTwoPi * turns_));
 }
 
 double PlanCurve::nearest_sh(PlanPoint query) const {
@@ -958,6 +998,11 @@ PlanCurve fit_plan(const std::vector<PlanPoint> &osm, const PlanFitOptions &opt)
 
     const Loop &loop = fitter.loop();
     check_excursion(loop, poly, opt);
+    // The cap is a stiff penalty on samples, so verify it holds everywhere, exactly.
+    if (loop.max_abs_curvature() > 1.0 / opt.min_radius) {
+        throw std::runtime_error("fit_plan: the radius cap could not be met (min radius " +
+                                 std::to_string(1.0 / loop.max_abs_curvature()) + " m)");
+    }
     const HeadingSpline spline{
         .coeffs = loop.coef, .turns = loop.turns, .length = loop.len, .start = loop.start};
     // sh = 0 at the foot point of the first OSM point (the lift crest).
@@ -1032,8 +1077,11 @@ std::vector<Crossing> find_plan_crossings(const PlanCurve &curve, double sample_
         throw std::invalid_argument("find_plan_crossings: sample_step must be positive");
     }
     const double len = curve.length();
-    const auto count =
-        std::max<std::size_t>(8, static_cast<std::size_t>(std::ceil(len / sample_step)));
+    const double wanted = std::ceil(len / sample_step);
+    if (!(wanted <= 1e7)) {
+        throw std::invalid_argument("find_plan_crossings: sample_step is too small");
+    }
+    const auto count = std::max<std::size_t>(8, static_cast<std::size_t>(wanted));
     const double step = len / static_cast<double>(count);
     std::vector<Chord> chords(count);
     for (std::size_t i = 0; i < count; ++i) {

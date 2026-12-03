@@ -124,6 +124,32 @@ TEST_CASE("trackgen profile: Elevation wraps before the first knot when it is pa
     CHECK(elev.z(-95.0) == doctest::Approx(elev.z(5.0)));
 }
 
+TEST_CASE("trackgen profile: Elevation reproduces a quintic exactly between knots") {
+    // A quintic Hermite segment reproduces any polynomial of degree <= 5 from its end data, so
+    // knots sampled from p(sh) give back p, p' and p'' everywhere inside [0, 60].
+    const auto poly = [](double arc) {
+        return 2.0 + (0.3 * arc) - (0.02 * arc * arc) + (4e-4 * arc * arc * arc) -
+               (3e-6 * std::pow(arc, 4)) + (1e-8 * std::pow(arc, 5));
+    };
+    const auto poly_d1 = [](double arc) {
+        return 0.3 - (0.04 * arc) + (1.2e-3 * arc * arc) - (1.2e-5 * std::pow(arc, 3)) +
+               (5e-8 * std::pow(arc, 4));
+    };
+    const auto poly_d2 = [](double arc) {
+        return -0.04 + (2.4e-3 * arc) - (3.6e-5 * arc * arc) + (2e-7 * std::pow(arc, 3));
+    };
+    std::vector<ElevationKnot> knots;
+    for (const double arc : {0.0, 7.0, 25.0, 41.5, 60.0}) {
+        knots.push_back({.sh = arc, .z = poly(arc), .slope = poly_d1(arc), .z2 = poly_d2(arc)});
+    }
+    const Elevation elev(knots, 100.0);
+    for (double arc = 0.0; arc <= 60.0; arc += 0.37) {
+        CHECK(elev.z(arc) == doctest::Approx(poly(arc)).epsilon(1e-10));
+        CHECK(elev.dz(arc) == doctest::Approx(poly_d1(arc)).epsilon(1e-9).scale(1.0));
+        CHECK(elev.d2z(arc) == doctest::Approx(poly_d2(arc)).epsilon(1e-8).scale(1.0));
+    }
+}
+
 TEST_CASE("trackgen profile: Elevation rejects bad knots") {
     const ElevationKnot first{.sh = 0.0, .z = 1.0, .slope = 0.0, .z2 = 0.0};
     const ElevationKnot second{.sh = 10.0, .z = 2.0, .slope = 0.0, .z2 = 0.0};
@@ -148,6 +174,30 @@ TEST_CASE("trackgen profile: a valid profile round-trips every field") {
     CHECK(prof.zones[1].kind == coaster::ZoneKind::Chain);
     CHECK(prof.zones[1].sh_end == 1495.0);
     CHECK(prof.zones[1].gain == 20.0);
+    CHECK(prof.zones[1].target_speed == 3.3);
+    CHECK(prof.zones[1].max_force == 120000.0);
+    CHECK(prof.zones[1].sh_begin == 1375.0);
+    CHECK(prof.zones[0].sh_begin == 1200.0);
+    CHECK(prof.zones[0].sh_end == 1240.0);
+    CHECK(prof.zones[0].target_speed == 4.0);
+    CHECK(prof.zones[0].max_force == 60000.0);
+    CHECK(prof.zones[0].gain == 3.0);
+    CHECK(prof.knots[0].sh == 0.0);
+    CHECK(prof.knots[0].z == 60.0);
+    CHECK(prof.knots[0].slope == 0.0);
+    CHECK(prof.knots[0].z2 == -0.05);
+    CHECK(prof.knots[1].z2 == 0.02);
+    CHECK(prof.knots[3].sh == 1400.0);
+    CHECK(prof.knots[3].z == 1.1);
+    CHECK(prof.markers[1].name == "untimed");
+    CHECK(prof.markers[1].sh == 400.0);
+    CHECK(prof.bank_overrides[0].sh_begin == 100.0);
+    CHECK(prof.bank_overrides[0].sh_end == 140.0);
+    REQUIRE(prof.bank_overrides[0].sh_bank_deg.size() == 3);
+    CHECK(prof.bank_overrides[0].sh_bank_deg[1].first == 120.0);
+    CHECK(prof.bank_overrides[0].sh_bank_deg[2].second == 0.0);
+    CHECK(prof.train.car_mass_empty == 850.0);
+    CHECK(prof.train.cda == 1.5);
     REQUIRE(prof.markers.size() == 2);
     CHECK(prof.markers[0].name == "lift_crest");
     CHECK(prof.markers[0].target_t_crest == 0.0);
@@ -262,6 +312,11 @@ TEST_CASE("trackgen profile: malformed profiles are rejected naming the key") {
     SUBCASE("not JSON") {
         CHECK_THROWS_AS(static_cast<void>(load_profile("{", 1500.0)), std::runtime_error);
     }
+    SUBCASE("number out of double range") {
+        CHECK_THROWS_AS(
+            static_cast<void>(load_profile(R"({"knots": [[0, 1e400, 0], [10, 2, 0]]})", 1500.0)),
+            std::runtime_error);
+    }
 }
 
 TEST_CASE("trackgen profile: the repository profile loads and holds the fixed anchors") {
@@ -274,13 +329,14 @@ TEST_CASE("trackgen profile: the repository profile loads and holds the fixed an
     for (double arc = 40.0; arc <= 90.0; arc += 0.05) {
         min_z = std::min(min_z, elev.z(arc));
     }
-    CHECK(min_z == doctest::Approx(2.0).epsilon(0.3 / 2.0));
+    // Absolute tolerances: doctest::Approx scales epsilon by 1 + |value|.
+    CHECK(std::abs(min_z - 2.0) <= 0.3);
     // Steepest point of the first drop is 68°.
     double max_angle = 0.0;
     for (double arc = 0.0; arc <= 62.0; arc += 0.05) {
         max_angle = std::max(max_angle, std::atan(std::abs(elev.dz(arc))));
     }
-    CHECK(max_angle * 180.0 / std::numbers::pi == doctest::Approx(68.0).epsilon(1.0 / 68.0));
+    CHECK(std::abs((max_angle * 180.0 / std::numbers::pi) - 68.0) <= 1.0);
     // The heartline never dips below the station heartline height (rails at grade).
     double lowest = kInfinity;
     for (double arc = 0.0; arc < ride_plan().length(); arc += 0.25) {

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <numbers>
 #include <stdexcept>
 #include <string>
@@ -92,6 +93,23 @@ TEST_CASE("trackgen osm: rejects input without a usable node_ids LineString") {
     CHECK_THROWS_AS(load_osm_plan(geojson_with("[10, 60], [10, 60.001]")), std::runtime_error);
     CHECK_THROWS_AS(load_osm_plan(geojson_with("[10, 60], [10, \"x\"], [10.001, 60]")),
                     std::runtime_error);
+    // Repeats collapse: A, B, B, A is only two distinct points.
+    CHECK_THROWS_AS(load_osm_plan(geojson_with("[10, 60], [10, 60.001], [10, 60.001], [10, 60]")),
+                    std::runtime_error);
+    // A number too large for a double is a load error, not a stray json exception.
+    CHECK_THROWS_AS(load_osm_plan(geojson_with("[10, 60], [10, 1e400], [10.001, 60]")),
+                    std::runtime_error);
+}
+
+TEST_CASE("trackgen osm: skips malformed features and drops interior repeats") {
+    const auto pts = load_osm_plan(R"({"type": "FeatureCollection", "features": [
+        {"type": "Feature", "properties": {"node_ids": [1]}, "geometry": {"type": 42}},
+        {"type": "Feature", "properties": {"node_ids": [1, 2, 3]},
+         "geometry": {"type": "LineString",
+                      "coordinates": [[10, 60], [10, 60.001], [10, 60.001], [10.001, 60]]}}]})");
+    REQUIRE(pts.size() == 3);
+    CHECK(pts[0].x == 0.0);
+    CHECK(pts[0].y == 0.0);
 }
 
 TEST_CASE("trackgen plan: fits a polygon with a circle of the same radius") {
@@ -115,7 +133,8 @@ TEST_CASE("trackgen plan: rejects degenerate input and bad options") {
 TEST_CASE("trackgen plan: the Ride of Steel fit is unit speed, C2 and closed") {
     const PlanCurve &plan = ride_plan();
     const double len = plan.length();
-    CHECK(len == doctest::Approx(1502.0).epsilon(30.0 / 1502.0));
+    // Absolute tolerances: doctest::Approx scales epsilon by 1 + |value|.
+    CHECK(std::abs(len - 1502.0) <= 30.0);
 
     // Finite differences of point() and d1() agree with d1() and d2(): the derivatives are
     // consistent and the parameter is arc length.
@@ -234,14 +253,20 @@ TEST_CASE("trackgen plan: the Ride of Steel fit has radius >= 12 m and smooth cu
         prev = kappa;
     }
     max_jump = std::max(max_jump, std::abs(plan.curvature(0.0) - prev)); // across the wrap
+    // Radius on a 2 cm grid too: curvature is quadratic per ~4 m span with |dκ/dsh| < 0.008,
+    // so between 2 cm samples it can't exceed the sampled maximum by more than ~1e-4 1/m.
+    // (fit_plan also checks the exact per-span maximum and throws if the cap is broken.)
+    for (double arc = 0.0; arc < plan.length(); arc += 0.02) {
+        max_kappa = std::max(max_kappa, std::abs(plan.curvature(arc)));
+    }
     CHECK(1.0 / max_kappa >= 12.0);
     CHECK(max_jump < 0.002);
 }
 
 TEST_CASE("trackgen plan: the helices turn 540 degrees right and 500 degrees left") {
     const PlanCurve &plan = ride_plan();
-    CHECK(turning_deg(plan, 350.0, 677.0) == doctest::Approx(-540.0).epsilon(30.0 / 540.0));
-    CHECK(turning_deg(plan, 890.0, 1133.0) == doctest::Approx(500.0).epsilon(30.0 / 500.0));
+    CHECK(std::abs(turning_deg(plan, 350.0, 677.0) - -540.0) <= 30.0);
+    CHECK(std::abs(turning_deg(plan, 890.0, 1133.0) - 500.0) <= 30.0);
     // heading() agrees with integrated curvature.
     CHECK(rad2deg(plan.heading(677.0) - plan.heading(350.0)) ==
           doctest::Approx(turning_deg(plan, 350.0, 677.0)).epsilon(1e-6));
@@ -289,4 +314,35 @@ TEST_CASE("trackgen plan: a figure eight crosses itself once and rejects a bad s
     REQUIRE(crossings.size() == 1);
     CHECK(dist(plan.point(crossings[0].sh_a), {0.0, 0.0}) < 0.5);
     CHECK_THROWS_AS(static_cast<void>(find_plan_crossings(plan, 0.0)), std::invalid_argument);
+}
+
+TEST_CASE("trackgen plan: from_heading builds a closed circle and rejects an open loop") {
+    // Constant heading coefficients with one turn: a circle of circumference 100 m.
+    const double len = 100.0;
+    const PlanCurve circle = PlanCurve::from_heading(
+        {.coeffs = std::vector<double>(16, 0.0), .turns = 1, .length = len, .start = {0.0, 0.0}});
+    const double radius = len / (2.0 * std::numbers::pi);
+    CHECK(circle.curvature(12.3) == doctest::Approx(1.0 / radius));
+    CHECK(dist(circle.point(len / 2.0), {0.0, 2.0 * radius}) < 1e-9);
+    // heading() keeps counting laps: across the seam and over several laps.
+    CHECK(circle.heading(len) - circle.heading(0.0) == doctest::Approx(2.0 * std::numbers::pi));
+    CHECK(circle.heading((2.0 * len) + 10.0) - circle.heading(10.0) ==
+          doctest::Approx(4.0 * std::numbers::pi));
+    CHECK(circle.heading(-len) - circle.heading(0.0) == doctest::Approx(-2.0 * std::numbers::pi));
+
+    // A straight line (no turns) does not close.
+    CHECK_THROWS_AS(
+        static_cast<void>(PlanCurve::from_heading(
+            {.coeffs = std::vector<double>(4, 0.0), .turns = 0, .length = len, .start = {}})),
+        std::invalid_argument);
+    // A length too small to split into spans.
+    CHECK_THROWS_AS(static_cast<void>(PlanCurve::from_heading(
+                        {.coeffs = std::vector<double>(4, 0.0),
+                         .turns = 1,
+                         .length = std::numeric_limits<double>::denorm_min(),
+                         .start = {}})),
+                    std::invalid_argument);
+    // A sample step that would need an absurd number of chords.
+    CHECK_THROWS_AS(static_cast<void>(find_plan_crossings(circle, 1e-20)), std::invalid_argument);
+    CHECK(find_plan_crossings(circle).empty());
 }
