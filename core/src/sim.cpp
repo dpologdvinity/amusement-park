@@ -312,6 +312,10 @@ double Simulator::mechanical_energy() const {
     return (0.5 * terms.gen_mass * state_.v * state_.v) + terms.potential;
 }
 
+RiderG Simulator::rider_g() const {
+    return coaster::rider_g(track_->eval(state_.s), state_.v, state_.a, params_.gravity);
+}
+
 Simulator::EnergyTerms Simulator::energy_terms() const {
     EnergyTerms terms{.gen_mass = 0.0, .potential = 0.0};
     const double mass = params_.car_mass();

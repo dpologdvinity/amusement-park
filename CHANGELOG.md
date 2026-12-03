@@ -10,5 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Repository scaffolding and design documentation.
+- Core: sampled closed track with quintic Hermite evaluation and the baked-track binary format.
 - Core: 1-DOF Lagrangian train simulator with gravity, rolling friction, aerodynamic drag, and
   RK4 at 1 kHz.
+- Core: chain, tire drive, brake and station force zones, with dispatch and station stop.
+- Core: rider g-forces (vertical, lateral, longitudinal) at the lead car's heartline.
