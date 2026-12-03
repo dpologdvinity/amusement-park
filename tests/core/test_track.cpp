@@ -7,6 +7,7 @@
 #include <numbers>
 #include <random>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "coaster/track.hpp"
@@ -131,24 +132,37 @@ TEST_CASE("track: eval reproduces a quintic polynomial exactly inside a segment"
     }
 }
 
-TEST_CASE("track: generators return derivatives consistent with their positions") {
+TEST_CASE("track: generator point functions have derivatives that match their own values") {
+    // Finite-difference the closed-form point functions themselves (not the Hermite interpolant,
+    // whose derivatives agree with its values by construction), so a wrong analytic derivative
+    // in a generator is caught.
     const double grav = 9.80665;
-    const std::vector<Track> tracks = {
-        straight(50.0),           incline(0.3, 80.0),         flat_circle(12.0),
-        banked_circle(40.0, 0.6), parabola_crest(12.0, grav),
+    struct Case {
+        std::string name;
+        PointFn func;
+        double lo, hi;
     };
-    const double step = 1e-5;
-    for (const Track &track : tracks) {
-        const double lo = 5.0;
-        const double hi = std::min(track.length() - 5.0, 45.0);
-        for (double arc = lo; arc < hi; arc += 3.1) {
-            const TrackPoint mid = track.eval(arc);
-            const TrackPoint fwd = track.eval(arc + step);
-            const TrackPoint bwd = track.eval(arc - step);
+    const std::vector<Case> cases = {
+        {"straight", straight_point(), 5.0, 45.0},
+        {"incline", incline_point(0.3), 5.0, 45.0},
+        {"flat circle", banked_circle_point(12.0, 0.0), 0.0, 2.0 * std::numbers::pi * 12.0},
+        {"banked circle", banked_circle_point(40.0, 0.6), 0.0, 2.0 * std::numbers::pi * 40.0},
+        {"tilted circle", tilted_circle_point(25.0, 0.4, 0.5), 0.0, 2.0 * std::numbers::pi * 25.0},
+        // Covers the apex (s = 50) and both sides of it.
+        {"parabola crest", parabola_crest_point(12.0, grav), 5.0, 95.0},
+    };
+    const double step = 1e-4;
+    for (const Case &cse : cases) {
+        CAPTURE(cse.name);
+        for (double arc = cse.lo; arc <= cse.hi; arc += 2.5) {
+            CAPTURE(arc);
+            const TrackPoint mid = cse.func(arc);
+            const TrackPoint fwd = cse.func(arc + step);
+            const TrackPoint bwd = cse.func(arc - step);
             CHECK(dist((fwd.pos - bwd.pos) / (2 * step), mid.d1) < 1e-6);
-            CHECK(dist((fwd.d1 - bwd.d1) / (2 * step), mid.d2) < 1e-5);
+            CHECK(dist((fwd.d1 - bwd.d1) / (2 * step), mid.d2) < 1e-6);
             CHECK(dist((fwd.up - bwd.up) / (2 * step), mid.up_d1) < 1e-6);
-            CHECK(dist((fwd.up_d1 - bwd.up_d1) / (2 * step), mid.up_d2) < 1e-5);
+            CHECK(dist((fwd.up_d1 - bwd.up_d1) / (2 * step), mid.up_d2) < 1e-6);
             CHECK(norm(mid.d1) == doctest::Approx(1.0).epsilon(1e-9));
             CHECK(dot(mid.d1, mid.up) == doctest::Approx(0.0).scale(1.0));
         }
