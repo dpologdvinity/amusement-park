@@ -16,8 +16,8 @@ namespace coaster::test {
 trackgen::PlanCurve plan_circle(double radius);
 
 /// Counter-clockwise "stadium": two straights of @p straight metres joined by two half circles of
-/// radius @p radius, length `2·straight + 2π·radius`. Starts at the origin heading east at the
-/// beginning of the first straight (`sh ∈ [0, straight]`); the second straight is
+/// radius @p radius, length `2·straight + 2π·radius`. Starts at the origin at the beginning of
+/// the first straight (`sh ∈ [0, straight]`), which heads east; the second straight is
 /// `sh ∈ [straight + π·radius, 2·straight + π·radius]`. The heading spline rounds the
 /// straight-to-curve corners over about two metres, so stay a few metres inside each straight
 /// to see exactly straight track.

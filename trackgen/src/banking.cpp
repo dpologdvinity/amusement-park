@@ -21,6 +21,8 @@
  * drifts from upright through a climbing or descending helix (by up to 26° on Ride of Steel), so
  * in a steeply banked helix `f·u0` can fall below the threshold, or go negative, while the rider
  * is pressed firmly into the seat; that would discard the very samples that most need banking.
+ * Samples the lead car never reached (on Ride of Steel, the station metres between where the
+ * returning train stops and the dispatch point) have no measurement and are undefined too.
  * Undefined samples are never given the `atan2` value; they are filled by linear interpolation
  * between the nearest defined samples on either side (cyclically), so the bank holds its
  * neighbours' value through the crest. The bank itself is still measured from `u0`.
@@ -267,11 +269,13 @@ void apply_overrides(std::vector<double> &bank, const std::vector<OverrideS> &ov
 }
 
 /// Zero-lateral bank at every sample of @p lap, measured from the unbanked frame of @p unbanked,
-/// with the undefined samples filled and the result unwrapped (see the file comment).
+/// with the undefined samples (negative g, or never reached by the lead car) filled and the
+/// result unwrapped (see the file comment).
 std::vector<double> target_bank(const Track &unbanked, const LapRecord &lap, double gravity) {
     const std::size_t count = lap.s.size();
-    if (count < kMinSamples) {
-        throw std::invalid_argument("solve_banking: need at least 4 bank samples");
+    if (count < kMinSamples || lap.v.size() != count || lap.a.size() != count ||
+        lap.reached.size() != count) {
+        throw std::invalid_argument("solve_banking: need at least 4 complete lap samples");
     }
     std::vector<double> raw(count, 0.0);
     std::vector<std::size_t> defined;
@@ -285,7 +289,9 @@ std::vector<double> target_bank(const Track &unbanked, const LapRecord &lap, dou
         const Vec3 felt =
             (point.d2 * (lap.v[idx] * lap.v[idx])) + (point.d1 * lap.a[idx]) + (world_up * gravity);
         raw[idx] = std::atan2(dot(felt, right), dot(felt, up0));
-        if (dot(felt, upright) >= kDefinedFraction * gravity) {
+        // Points the lead car never passed carry no measurement (v = a = 0 is a placeholder),
+        // so they are filled like the negative-g stretches.
+        if (lap.reached[idx] && dot(felt, upright) >= kDefinedFraction * gravity) {
             defined.push_back(idx);
         }
     }
@@ -325,27 +331,37 @@ std::vector<double> target_bank(const Track &unbanked, const LapRecord &lap, dou
 }
 
 /// Periodic Gaussian smoothing of @p bank (spacing @p spacing) with standard deviation
-/// @p sigma metres; the kernel is cut at kGaussianReach·σ and renormalized.
+/// @p sigma metres; the kernel is cut at kGaussianReach·σ and renormalized. The reach is also
+/// capped at half the loop (N/2 samples) each side, and the sample opposite (offset N/2 on an
+/// even loop) is counted once, so every sample enters at most once: a kernel wider than the loop
+/// would only re-add the same samples through the wrap. A huge σ therefore costs one pass over
+/// the loop per sample and gives exactly the loop mean.
 std::vector<double> smooth(const std::vector<double> &bank, double sigma, double spacing) {
     if (sigma == 0.0) {
         return bank;
     }
     const std::size_t count = bank.size();
-    const auto reach = static_cast<std::size_t>(std::ceil(kGaussianReach * sigma / spacing));
+    // Compared in floating point before converting: a huge σ/spacing doesn't fit a size_t.
+    const std::size_t half_loop = count / 2;
+    const double wanted = std::ceil(kGaussianReach * sigma / spacing);
+    const std::size_t reach =
+        wanted < static_cast<double>(half_loop) ? static_cast<std::size_t>(wanted) : half_loop;
     std::vector<double> weights(reach + 1);
     double total = 0.0;
     for (std::size_t off = 0; off <= reach; ++off) {
         const double dist = static_cast<double>(off) * spacing / sigma;
         weights[off] = std::exp(-0.5 * dist * dist);
-        total += off == 0 ? weights[off] : 2.0 * weights[off];
+        // Offset 0, and offset N/2 on an even loop, name one sample; the others name two.
+        const bool single = off == 0 || 2 * off == count;
+        total += single ? weights[off] : 2.0 * weights[off];
     }
     std::vector<double> out(count, 0.0);
     for (std::size_t idx = 0; idx < count; ++idx) {
         double sum = weights.front() * bank[idx];
         for (std::size_t off = 1; off <= reach; ++off) {
             const std::size_t ahead = (idx + off) % count;
-            const std::size_t behind = (idx + count - (off % count)) % count;
-            sum += weights[off] * (bank[ahead] + bank[behind]);
+            const std::size_t behind = (idx + count - off) % count;
+            sum += weights[off] * (ahead == behind ? bank[ahead] : bank[ahead] + bank[behind]);
         }
         out[idx] = sum / total;
     }
@@ -425,7 +441,8 @@ LapRecord record_first_pass(const BakedTrack &baked, std::size_t samples, const 
     const double spacing = length / static_cast<double>(samples);
     LapRecord out{.s = std::vector<double>(samples),
                   .v = std::vector<double>(samples, 0.0),
-                  .a = std::vector<double>(samples, 0.0)};
+                  .a = std::vector<double>(samples, 0.0),
+                  .reached = std::vector<bool>(samples, false)};
     for (std::size_t idx = 0; idx < samples; ++idx) {
         out.s[idx] = static_cast<double>(idx) * spacing;
     }
@@ -456,6 +473,7 @@ LapRecord record_first_pass(const BakedTrack &baked, std::size_t samples, const 
                 upto > from ? std::clamp((pos - from) / (upto - from), 0.0, 1.0) : 1.0;
             out.v[idx] = prev.v + (frac * (now.v - prev.v));
             out.a[idx] = prev.a + (frac * (now.a - prev.a));
+            out.reached[idx] = true;
             ++done;
         }
     };

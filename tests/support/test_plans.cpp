@@ -42,8 +42,9 @@ trackgen::PlanCurve plan_stadium(double straight, double radius) {
         return (turns * kPi) + (std::max(local - straight, 0.0) / radius);
     };
     // About 2 m spans, and an even count so both halves get the same coefficients. Coefficient i
-    // is centred on knot (i + 1)·span, and the cubic B-spline reproduces linear functions
-    // exactly, so the heading is exactly constant along each straight away from its ends.
+    // is centred on knot i·span (it is active on spans i−2 … i+1, see Spans::active in plan.cpp),
+    // and the cubic B-spline reproduces linear functions exactly, so the heading is exactly
+    // constant along each straight more than two spans from its ends.
     // Subtracting the linear term 2π·σ/length leaves a periodic coefficient sequence; its
     // half-period symmetry (θ(σ + L/2) = θ(σ) + π) makes the two halves cancel, so the loop
     // closes.
@@ -51,7 +52,7 @@ trackgen::PlanCurve plan_stadium(double straight, double radius) {
     const double span = length / static_cast<double>(count);
     std::vector<double> coeffs(count, 0.0);
     for (std::size_t idx = 0; idx < count; ++idx) {
-        const double knot = static_cast<double>(idx + 1) * span;
+        const double knot = static_cast<double>(idx) * span;
         coeffs[idx] = heading(knot) - (2.0 * kPi * knot / length);
     }
     return trackgen::PlanCurve::from_heading(

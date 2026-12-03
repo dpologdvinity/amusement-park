@@ -271,7 +271,10 @@ TEST_CASE("trackgen banking: a constant-speed flat circle gets the analytic bank
             continue;
         }
         INFO("s = " << result.s[idx]);
-        CHECK(std::abs(result.bank_rad[idx] - want) * kDeg <= 0.5);
+        // The drive holds v within 2 mm/s of 20 m/s (drag and friction over gain·mass), which
+        // moves the bank by about 0.006°; 0.05° leaves room for that and still catches a wrong
+        // radius, speed or sign (a sign error is 91° off). The brief allows 0.5°.
+        CHECK(std::abs(result.bank_rad[idx] - want) * kDeg <= 0.05);
     }
 }
 
@@ -286,9 +289,12 @@ TEST_CASE("trackgen banking: the banked flat circle has no lateral g at speed") 
             continue;
         }
         INFO("s = " << lap.s[idx]);
+        // Steady-state drive error is about 2 mm/s (see above).
         CHECK(std::abs(lap.v[idx] - kSpeed) < 0.01);
+        // The brief allows 0.02 g. The bank is within 0.006° of ideal, leaving about 1e-4 g;
+        // 1e-3 g catches a bank 0.04° off.
         const RiderG felt = rider_g(baked.track.eval(lap.s[idx]), lap.v[idx], lap.a[idx], kGravity);
-        CHECK(std::abs(felt.lateral) < 0.02);
+        CHECK(std::abs(felt.lateral) < 1e-3);
     }
 }
 
@@ -318,10 +324,36 @@ TEST_CASE("trackgen banking: a helix that drifts from upright still gets its zer
                           Vec3{.x = 0.0, .y = 0.0, .z = kGravity};
         premise = premise || dot(felt, normalized(flat.up)) < 0.0;
         const RiderG seat = rider_g(baked.track.eval(arc), lap.v[idx], lap.a[idx], kGravity);
+        // v²/(r·g) ≈ 2.8 sideways and about 1 g down make |f| ≈ 2.9 g, all of it into the seat
+        // once banked; > 2 g shows the rider is pressed into the seat, not in airtime.
         CHECK(seat.vertical > 2.0);
+        // The brief's 0.02 g circle limit. Treating these samples as undefined (the bug this
+        // pins) leaves 0.8–1.0 g.
         CHECK(std::abs(seat.lateral) < 0.02);
     }
     CHECK(premise);
+}
+
+TEST_CASE("trackgen banking: the stadium fixture heads east at sh = 0 with its corners in place") {
+    const PlanCurve &plan = stadium_plan();
+    // sh = 0 is itself a corner (the second half circle ends there), so the heading is checked
+    // along the straight below, where it must be exactly east.
+    CHECK(std::abs(plan.point(0.0).x) <= 1e-9);
+    CHECK(std::abs(plan.point(0.0).y) <= 1e-9);
+    // Knot spans are under 2 m and the cubic B-spline blends four coefficients, so each corner
+    // is rounded over at most ±4 m about its nominal sh. Outside that the first straight is
+    // exactly straight and the half circle exactly of radius kStadiumRadius. A corner shifted
+    // by one span puts curvature inside the straight's checked range.
+    for (double arc = 4.0; arc <= kStraight - 4.0; arc += 0.5) {
+        INFO("sh = " << arc);
+        CHECK(std::abs(std::remainder(plan.heading(arc), 2.0 * kPi)) <= 1e-12);
+        CHECK(std::abs(plan.curvature(arc)) <= 1e-12);
+    }
+    const double turn_end = kStraight + (kPi * kStadiumRadius);
+    for (double arc = kStraight + 4.0; arc <= turn_end - 4.0; arc += 0.5) {
+        INFO("sh = " << arc);
+        CHECK(std::abs(plan.curvature(arc) - (1.0 / kStadiumRadius)) <= 1e-12);
+    }
 }
 
 TEST_CASE("trackgen banking: a negative-g crest holds its neighbours' bank, no 180° flip") {
@@ -338,6 +370,8 @@ TEST_CASE("trackgen banking: a negative-g crest holds its neighbours' bank, no 1
         const double arc = result.s[idx];
         INFO("s = " << arc << ", bank = " << result.bank_rad[idx] * kDeg << " deg");
         if (arc >= stadium_s(kCrestBegin) && arc <= stadium_s(kCrestEnd)) {
+            // The brief's 5°. On the straight the defined neighbours bank about 0°, so the fill
+            // gives about 0°; the failure this catches is a flip toward 180°.
             CHECK(std::abs(result.bank_rad[idx] - before) * kDeg <= 5.0);
             CHECK(std::abs(result.bank_rad[idx] - after) * kDeg <= 5.0);
         }
@@ -370,6 +404,8 @@ TEST_CASE("trackgen banking: a positive override rolls up toward the rider's lef
 }
 
 TEST_CASE("trackgen banking: the solved roll rate never exceeds the limit") {
+    // The clamp bounds every sample step exactly, and the kink rounding can't enlarge one, so
+    // only floating-point rounding is left; 0.01°/m (the brief's margin) is far above that.
     const double limit = BankingOptions{}.max_roll_rate_deg_per_m + 0.01;
     CHECK(max_roll_rate_deg(circle_banking()) <= limit);
     // Authored overrides may roll faster (the twist rolls 9°/m); the solved bank may not.
@@ -382,8 +418,10 @@ TEST_CASE("trackgen banking: Ride of Steel converges with a smooth bank across t
     CHECK(result.iterations <= BankingOptions{}.max_iters);
     CHECK(result.max_change_deg < BankingOptions{}.tol_deg);
     const BakedTrack baked = bake_track(ride_plan(), ride_profile(), bank_function(result));
-    // up' across the seam (last sample to first) steps no more than its neighbouring steps do:
-    // a bank that wasn't smooth and periodic at s = 0 / L would kink up there.
+    // up' across the seam (last sample to first) steps no more than its neighbouring steps do.
+    // For a C2 bank, consecutive up' steps differ only by O(h²·up⁗), so twice the larger
+    // neighbour is ample headroom. A kink in the bank at the seam adds its whole jump in slope
+    // to this one step (0.035 rad/m for a 2°/m jump, against neighbour steps of about 1e-3).
     const auto &smp = baked.track.samples();
     const std::size_t last = smp.size() - 1;
     const double seam = norm(smp.front().up_d1 - smp[last].up_d1);
@@ -401,25 +439,48 @@ TEST_CASE("trackgen banking: Ride of Steel converges with a smooth bank across t
         const double rate = dot(sample.up_d1, cross(sample.d1, sample.up)) - closure_rate;
         worst = std::max(worst, std::abs(rate) * kDeg);
     }
+    // The same 0.01°/m margin as the sample check. Without the kink rounding the spline
+    // overshoots to 2.03–2.25°/m.
     CHECK(worst <= BankingOptions{}.max_roll_rate_deg_per_m + 0.01);
 }
 
-TEST_CASE("trackgen banking: bank_function is a periodic spline through the samples") {
+TEST_CASE("trackgen banking: bank_function is a periodic C2 spline through the samples") {
+    // cos over one period of 8 samples: f'' = −(2π/8)² ≠ 0 at the seam, so a natural or
+    // clamped (non-periodic) spline gets the seam wrong.
     BankingResult result;
     result.length = 8.0;
     constexpr std::size_t kSamples = 8;
+    const double freq = 2.0 * kPi / result.length;
     for (std::size_t idx = 0; idx < kSamples; ++idx) {
         const double arc = static_cast<double>(idx);
         result.s.push_back(arc);
-        result.bank_rad.push_back(std::sin(2.0 * kPi * arc / result.length));
+        result.bank_rad.push_back(std::cos(freq * arc));
     }
     const auto bank = bank_function(result);
     for (std::size_t idx = 0; idx < kSamples; ++idx) {
-        CHECK(bank(result.s[idx]) == doctest::Approx(result.bank_rad[idx]).epsilon(1e-12));
+        // Interpolates: exact at the knots up to rounding.
+        CHECK(std::abs(bank(result.s[idx]) - result.bank_rad[idx]) <= 1e-12);
     }
-    // Periodic: wraps beyond [0, L) and is continuous at the seam.
-    CHECK(bank(8.0 + 1.0) == doctest::Approx(bank(1.0)).epsilon(1e-12));
-    CHECK(bank(-1e-9) == doctest::Approx(bank(0.0)).epsilon(1e-6));
+    // Between the knots it follows cos to the cubic-spline bound h⁴·max|f⁗|/384 ≈ 1e-3
+    // (h = 1, f⁗ = (2π/8)⁴ ≈ 0.38); wrong second derivatives anywhere break this.
+    for (double arc = -4.0; arc < 12.0; arc += 0.125) {
+        INFO("s = " << arc);
+        CHECK(std::abs(bank(arc) - std::cos(freq * arc)) <= 1.5e-3);
+    }
+    // C1 and C2 across the seam: one-sided differences just below and above s = 0 (≡ L) agree.
+    // For a C2 spline they differ by O(δ·f'') and O(δ·f‴); a kink or a curvature jump at the
+    // seam shows up as an O(0.1–1) difference.
+    const double step = 1e-3;
+    const double right_d1 = (bank(step) - bank(0.0)) / step;
+    const double left_d1 = (bank(0.0) - bank(-step)) / step;
+    CHECK(std::abs(right_d1 - left_d1) <= 1e-3);
+    const double right_d2 = (bank(2.0 * step) - (2.0 * bank(step)) + bank(0.0)) / (step * step);
+    const double left_d2 = (bank(0.0) - (2.0 * bank(-step)) + bank(-2.0 * step)) / (step * step);
+    CHECK(std::abs(right_d2 - left_d2) <= 1e-2);
+    // And they match cos at the seam, f' = 0 and f'' = −(2π/8)² ≈ −0.62, to the spline's
+    // accuracy (a few percent on 8 samples per period).
+    CHECK(std::abs(right_d1) <= 1e-2);
+    CHECK(std::abs(right_d2 + (freq * freq)) <= 0.05);
     // Bad grids are rejected.
     BankingResult short_grid = result;
     short_grid.s.resize(3);
@@ -428,6 +489,12 @@ TEST_CASE("trackgen banking: bank_function is a periodic spline through the samp
     BankingResult mismatch = result;
     mismatch.bank_rad.pop_back();
     CHECK_THROWS_AS(static_cast<void>(bank_function(mismatch)), std::invalid_argument);
+    BankingResult uneven = result;
+    uneven.s[3] += 0.25;
+    CHECK_THROWS_AS(static_cast<void>(bank_function(uneven)), std::invalid_argument);
+    BankingResult no_length = result;
+    no_length.length = 0.0;
+    CHECK_THROWS_AS(static_cast<void>(bank_function(no_length)), std::invalid_argument);
 }
 
 TEST_CASE("trackgen banking: bad options are rejected") {
@@ -453,6 +520,33 @@ TEST_CASE("trackgen banking: bad options are rejected") {
     rejects(opt);
 }
 
+TEST_CASE("trackgen banking: a bank that hasn't converged within max_iters throws") {
+    // The first pass moves the circle's bank from 0 to about −45.6°, far above tol_deg.
+    BankingOptions opt = circle_options();
+    opt.max_iters = 1;
+    CHECK_THROWS_AS(static_cast<void>(solve_banking(circle_plan(), circle_profile(), opt)),
+                    std::runtime_error);
+}
+
+TEST_CASE("trackgen banking: a smoothing width beyond the loop averages over the whole loop") {
+    // The kernel's reach is capped at half the loop on each side, so even an absurd width costs
+    // one pass over the loop per sample and tends to the loop mean: on the circle, a constant
+    // bank.
+    for (const double sigma : {1e6, 1e300}) {
+        INFO("sigma = " << sigma);
+        BankingOptions opt = circle_options();
+        opt.smooth_sigma_m = sigma;
+        const BankingResult result = solve_banking(circle_plan(), circle_profile(), opt);
+        const auto [low, high] = std::ranges::minmax(result.bank_rad);
+        // The kernel is flat to 1e-12 (σ = 1e6) or exactly (σ = 1e300) and covers every sample
+        // once, so every sample gets the same mean up to rounding.
+        CHECK((high - low) * kDeg <= 1e-6);
+        // The mean is the steady-state bank, pulled by under 1° by the slow first metres.
+        const double want = -std::atan(kSpeed * kSpeed / (kCircleRadius * kGravity));
+        CHECK(std::abs(high - want) * kDeg <= 1.0);
+    }
+}
+
 TEST_CASE("trackgen banking: a lap that never ends is cut off at 600 simulated seconds") {
     // No zones on level track: the train never leaves its start, so it can neither pass every
     // point nor stop in a station.
@@ -466,4 +560,49 @@ TEST_CASE("trackgen banking: a lap that never ends is cut off at 600 simulated s
     } catch (const std::runtime_error &err) {
         CHECK(std::string(err.what()).find("600") != std::string::npos);
     }
+}
+
+TEST_CASE("trackgen banking: samples the lead car never reaches are flagged, not zero-speed data") {
+    // A station at sh [0, 40) on the flat circle, a tire drive at 10 m/s from 40 m to 30 m
+    // before the loop closes (so no car is driven while the train stops), and free rolling in
+    // between. Dispatched from the station midpoint (20 m), the train laps, re-enters the station
+    // and is braked to rest about 5 m in (v/gain = 10/2 m), short of the midpoint.
+    const double plan_len = circle_plan().length();
+    Profile prof = circle_profile();
+    prof.zones = {{.kind = ZoneKind::Station,
+                   .sh_begin = 0.0,
+                   .sh_end = 40.0,
+                   .target_speed = 10.0,
+                   .max_force = 1e6,
+                   .gain = 2.0},
+                  {.kind = ZoneKind::TireDrive,
+                   .sh_begin = 40.0,
+                   .sh_end = plan_len - 30.0,
+                   .target_speed = 10.0,
+                   .max_force = 1e6,
+                   .gain = 50.0}};
+    const BakedTrack baked = bake_track(circle_plan(), prof, zero_bank);
+    const double start = 20.0;
+    const LapRecord lap = record_first_pass(baked, circle_banking().s.size(), prof.train, start);
+    REQUIRE(lap.reached.size() == lap.s.size());
+    std::size_t unreached = 0;
+    for (std::size_t idx = 0; idx < lap.s.size(); ++idx) {
+        INFO("s = " << lap.s[idx] << ", v = " << lap.v[idx]);
+        if (!lap.reached[idx]) {
+            ++unreached;
+            // Only the station metres between the stop and the start are never passed.
+            CHECK(lap.s[idx] > 1.0);
+            CHECK(lap.s[idx] < start);
+        } else if (lap.s[idx] > start + 1.0) {
+            // Everything else was really passed, at speed.
+            CHECK(lap.v[idx] > 0.1);
+        }
+    }
+    // About 15 of the 20 metres between the stop and the start (1 m samples).
+    CHECK(unreached >= 10);
+    CHECK(unreached <= 18);
+    // The solver fills them from their neighbours instead of reading v = 0, and converges.
+    const BankingOptions opt;
+    const BankingResult result = solve_banking(circle_plan(), prof, opt);
+    CHECK(result.max_change_deg < opt.tol_deg);
 }

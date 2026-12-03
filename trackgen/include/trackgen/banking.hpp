@@ -33,6 +33,8 @@ namespace coaster::trackgen {
 /// Tuning for solve_banking().
 struct BankingOptions {
     /// Standard deviation (m of `s`) of the Gaussian that smooths the solved bank; 0 disables it.
+    /// The kernel reaches at most half the loop each side, so a σ far beyond the loop length
+    /// smooths to the loop mean rather than failing.
     double smooth_sigma_m = 8.0;
     /// Largest roll rate of the solved bank (degrees per metre of `s`).
     double max_roll_rate_deg_per_m = 2.0;
@@ -56,9 +58,10 @@ struct BankingResult {
 
 /// Speed and acceleration of the lead car on its first pass over each grid point.
 struct LapRecord {
-    std::vector<double> s; ///< Grid arc lengths `k·L/N`.
-    std::vector<double> v; ///< m/s; 0 where the lead car never got (it was at rest there).
-    std::vector<double> a; ///< m/s²; 0 where the lead car never got.
+    std::vector<double> s;     ///< Grid arc lengths `k·L/N`.
+    std::vector<double> v;     ///< m/s; a placeholder 0 where `reached` is false.
+    std::vector<double> a;     ///< m/s²; a placeholder 0 where `reached` is false.
+    std::vector<bool> reached; ///< Whether the lead car passed the point during the run.
 };
 
 /// Solve the zero-lateral bank of @p plan and @p profile (see the file comment).
@@ -82,7 +85,8 @@ std::function<double(double)> bank_function(const BankingResult &result);
 /// and record the lead car's speed and acceleration on its first pass over each of the
 /// @p samples grid points `k·L/samples` (linear interpolation between integrator steps). The run
 /// ends when every point has been passed or the train has stopped in a station after a lap;
-/// points never reached keep `v = a = 0`, since the train is at rest there.
+/// points never reached are flagged in `reached` (solve_banking fills them from their
+/// neighbours, like the negative-g stretches).
 /// @throws std::invalid_argument if @p samples is below 4.
 /// @throws std::runtime_error if neither happens within 600 simulated seconds; also anything
 ///         the Simulator throws.
