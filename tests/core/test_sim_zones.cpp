@@ -329,6 +329,8 @@ TEST_CASE("sim_zones: the acceleration stored by the step that crosses the seam 
 
 TEST_CASE("sim_zones: the acceleration stored by a backward seam-crossing step is current") {
     // Mirror of the forward case: the lead rolls back over s = 0, so the lap drops to -1.
+    // Only the Station force depends on the lap, so the Station case is the one that catches a
+    // wrong lap; the other kinds guard against a stale stored acceleration.
     const Track track = flat_circle(40.0);
     const double length = track.length();
     for (const ZoneKind kind :
