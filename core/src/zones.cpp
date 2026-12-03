@@ -30,6 +30,9 @@ void validate_zone(const Zone &zone, double track_length) {
     if (!std::isfinite(zone.target_speed)) {
         reject("target_speed must be finite");
     }
+    if (zone.kind == ZoneKind::Brake && zone.target_speed < 0.0) {
+        reject("a brake's target_speed must be non-negative");
+    }
     if (!non_negative(zone.max_force)) {
         reject("max_force must be finite and non-negative");
     }
