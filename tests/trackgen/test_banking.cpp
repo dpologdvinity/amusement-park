@@ -407,13 +407,15 @@ TEST_CASE("trackgen banking: Ride of Steel converges with a smooth bank across t
 TEST_CASE("trackgen banking: bank_function is a periodic spline through the samples") {
     BankingResult result;
     result.length = 8.0;
-    for (int idx = 0; idx < 8; ++idx) {
-        result.s.push_back(idx);
-        result.bank_rad.push_back(std::sin(2.0 * kPi * idx / 8.0));
+    constexpr std::size_t kSamples = 8;
+    for (std::size_t idx = 0; idx < kSamples; ++idx) {
+        const double arc = static_cast<double>(idx);
+        result.s.push_back(arc);
+        result.bank_rad.push_back(std::sin(2.0 * kPi * arc / result.length));
     }
     const auto bank = bank_function(result);
-    for (int idx = 0; idx < 8; ++idx) {
-        CHECK(bank(idx) == doctest::Approx(result.bank_rad[idx]).epsilon(1e-12));
+    for (std::size_t idx = 0; idx < kSamples; ++idx) {
+        CHECK(bank(result.s[idx]) == doctest::Approx(result.bank_rad[idx]).epsilon(1e-12));
     }
     // Periodic: wraps beyond [0, L) and is continuous at the seam.
     CHECK(bank(8.0 + 1.0) == doctest::Approx(bank(1.0)).epsilon(1e-12));
