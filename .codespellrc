@@ -1,3 +1,4 @@
+# Codespell word list (targets and skips live in the `spell` step of scripts/lint.sh).
 [codespell]
 # "trough" is the lift-hill chain trough, not a typo for "through".
 ignore-words-list = trough

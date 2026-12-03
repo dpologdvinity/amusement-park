@@ -19,6 +19,7 @@ data/ride-of-steel/profile.json ─┼─► track builder (C++) ─► baked tr
 | Component | Language | Responsibility |
 |---|---|---|
 | `core/` | C++20 library | Track representation, dynamics, rider-force computation. No I/O, no rendering. Builds natively and to WASM. |
+| `trackgen/` | C++20 library (planned) | Build-time track generation: loads the OSM plan and authored profile, fits the plan curve, solves banking, and bakes the `Track`. All file I/O lives here, never in `core/`. |
 | `tools/trackbuild` | C++ CLI (native) | Turns OSM plan + authored profile into a baked, smooth, banked track. |
 | `tools/calibrate` | C++ CLI (native) | Runs a full ride headless and prints the element timeline, speeds, and g-forces against the spec targets. |
 | `web/` | TypeScript, Vite, Three.js | Loads the WASM core and the baked track, steps the sim, and renders. |

@@ -1,3 +1,4 @@
+# Editor settings shared by every contributor (charset, newlines, indentation).
 root = true
 
 [*]

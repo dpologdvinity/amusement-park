@@ -1,6 +1,7 @@
 # Contributing
 
-Requires CMake ≥ 3.25, Ninja, a C++20 compiler (clang or gcc), clang-format, clang-tidy and cppcheck.
+Requires CMake ≥ 3.25, Ninja, a C++20 compiler (clang or gcc), clang-format 18, clang-tidy 18 and
+cppcheck.
 
 ## Build and test
 
@@ -21,14 +22,24 @@ Warnings are errors (`-Wall -Wextra -Wpedantic -Werror -Wconversion -Wshadow`).
 ## Format and lint
 
 ```sh
-find core trackgen tools tests \( -name '*.cpp' -o -name '*.hpp' \) | xargs clang-format -i  # fix formatting
+find core trackgen tools tests \( -name '*.cpp' -o -name '*.hpp' \) | xargs scripts/llvm-tool.sh clang-format -i  # fix formatting
 scripts/lint.sh          # check everything
-scripts/lint.sh cpp      # clang-format, cppcheck, clang-tidy (configures native-release if needed)
-scripts/lint.sh meta     # actionlint, zizmor, shellcheck, codespell
+scripts/lint.sh cpp      # clang-format, cppcheck, clang-tidy (re-configures native-release each run)
+scripts/lint.sh meta     # actionlint, zizmor (.github), shellcheck, codespell (every tracked file)
 ```
 
-CI calls the same script (`.github/workflows/ci.yml`), so a clean local run means a clean CI lint.
-`pre-commit install` enables the fast subset on each commit. Don't suppress diagnostics; fix the
+`scripts/lint.sh <step> [file...]` runs one step (`format`, `cppcheck`, `tidy`, `actionlint`,
+`zizmor`, `shell`, `spell`); see the header of the script.
+
+CI and the pre-commit hooks both call this script (`.github/workflows/ci.yml`,
+`.pre-commit-config.yaml`), so it is the single source of lint configuration and a clean local run
+means a clean CI lint.
+That holds only if your LLVM tools match CI, which installs LLVM 18. `scripts/llvm-tool.sh` picks
+`clang-format-18`, `clang-tidy-18` and `run-clang-tidy-18` when present and refuses to run a tool
+whose major version differs (newer clang-format reformats code differently and newer clang-tidy
+adds checks). On Ubuntu 24.04, `apt install clang-format-18 clang-tidy-18` provides them. To
+knowingly use another version, set `LINT_LLVM_VERSION=<major>`; expect results to differ from CI.
+`pre-commit install` runs the fast steps on each commit. Don't suppress diagnostics; fix the
 cause.
 
 ## Workflow

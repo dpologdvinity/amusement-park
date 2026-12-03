@@ -36,8 +36,8 @@
 ## File Structure
 
 ```
-CMakeLists.txt                     top level: options, subdirs, ctest, track bake custom command
-CMakePresets.json                  presets: native-debug, native-release
+CMakeLists.txt                     top level: options, subdirs, ctest; track bake custom command (planned, Task 8)
+CMakePresets.json                  presets: native-debug, native-release, native-asan, native-coverage
 .clang-format, .clang-tidy         style + lint config
 third_party/doctest/doctest.h      vendored
 third_party/nlohmann/json.hpp      vendored
@@ -46,12 +46,13 @@ core/
   include/coaster/vec3.hpp         Vec3 + ops (header-only)
   include/coaster/hermite.hpp      quintic Hermite basis (header-only)
   include/coaster/track.hpp        TrackSample, TrackPoint, Track
-  include/coaster/zones.hpp        ZoneKind, Zone, Marker
+  include/coaster/zones.hpp        ZoneKind, Zone, Marker, validate_zone(), validate_marker()
+  include/coaster/implicit.hpp     solve_implicit(): implicit friction iteration (header-only)
   include/coaster/baked.hpp        BakedTrack + byte (de)serialization
   include/coaster/train.hpp        TrainParams
   include/coaster/rider.hpp        RiderG, rider_g()
   include/coaster/sim.hpp          Simulator
-  src/track.cpp  src/baked.cpp  src/rider.cpp  src/sim.cpp
+  src/track.cpp  src/zones.cpp  src/baked.cpp  src/rider.cpp  src/sim.cpp
 trackgen/
   CMakeLists.txt
   include/trackgen/osm.hpp         PlanPoint, load_osm_plan()
@@ -66,7 +67,8 @@ data/ride-of-steel/profile.json
 tests/
   CMakeLists.txt
   support/test_tracks.hpp/.cpp     analytic test tracks (line, incline, circle, helix, parabola)
-  core/test_*.cpp  trackgen/test_*.cpp  tools/test_*.cpp
+  core/test_*.cpp  trackgen/test_*.cpp  tools/test_*.cpp   (core: test_vec3, test_track, test_baked,
+                                   test_sim_gravity, test_sim_dissipation, test_sim_zones, test_rider)
 .github/workflows/ci.yml
 ARCHITECTURE.md  CONTRIBUTING.md
 ```
