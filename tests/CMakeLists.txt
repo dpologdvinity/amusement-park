@@ -16,6 +16,7 @@ doctest_discover_tests(coaster_tests)
 # than in coaster_test_support (core only).
 add_executable(trackgen_tests trackgen/fixtures.cpp trackgen/test_osm_plan.cpp
                               trackgen/test_profile.cpp trackgen/test_bake.cpp
+                              trackgen/test_banking.cpp
                               support/test_plans.cpp)
 target_link_libraries(trackgen_tests PRIVATE coaster_trackgen coaster_test_support)
 target_include_directories(trackgen_tests PRIVATE ${PROJECT_SOURCE_DIR}/third_party)
