@@ -12,6 +12,7 @@
 #include <numbers>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "coaster/baked.hpp"
@@ -88,6 +89,29 @@ void check_orthonormal(const Track &track) {
     }
 }
 
+/// How far the frame transported to `s = L` lands from the first sample: a third-order Taylor
+/// step from the last stored sample, with the third derivative differenced from the last two
+/// samples. Those samples' derivatives come from fine-grid stencils that don't cross the seam, so
+/// this sees the end of the loop, not the first sample again (which is what `eval(L − ε)`
+/// returns: it interpolates toward sample 0).
+struct SeamMiss {
+    double up, pos;
+};
+SeamMiss seam_miss(const Track &track) {
+    const auto &smp = track.samples();
+    const TrackSample &prev = smp[smp.size() - 2];
+    const TrackSample &last = smp.back();
+    const double step = track.length() - last.s;
+    const auto taylor = [step](const Vec3 &val, const Vec3 &d1v, const Vec3 &d2v, const Vec3 &d3v) {
+        return val + (step * d1v) + ((step * step / 2.0) * d2v) +
+               ((step * step * step / 6.0) * d3v);
+    };
+    const double gap = last.s - prev.s;
+    const Vec3 up_end = taylor(last.up, last.up_d1, last.up_d2, (last.up_d2 - prev.up_d2) / gap);
+    const Vec3 pos_end = taylor(last.pos, last.d1, last.d2, (last.d2 - prev.d2) / gap);
+    return {.up = norm(up_end - smp.front().up), .pos = norm(pos_end - smp.front().pos)};
+}
+
 /// Roll rate of up about the tangent, `up'·(T × up)`. A rotation-minimizing frame has none; the
 /// closure correction adds the constant `−Θ/L`.
 double roll_rate(const TrackSample &smp) { return dot(smp.up_d1, cross(smp.d1, smp.up)); }
@@ -149,9 +173,10 @@ TEST_CASE("trackgen bake: helix samples sit at the analytic arc length") {
 TEST_CASE("trackgen bake: helix frames are orthonormal and close at s = L") {
     const Track &track = helix_bake().track;
     check_orthonormal(track);
-    const double eps = 1e-7;
-    CHECK(norm(track.eval(0.0).up - track.eval(track.length() - eps).up) <= 1e-6);
-    CHECK(norm(track.eval(0.0).pos - track.eval(track.length() - eps).pos) <= 1e-6);
+    const SeamMiss miss = seam_miss(track);
+    INFO("up miss " << miss.up << ", pos miss " << miss.pos);
+    CHECK(miss.up <= 1e-6);
+    CHECK(miss.pos <= 1e-6);
 }
 
 TEST_CASE("trackgen bake: the zero-bank frame is rotation-minimizing plus a constant roll") {
@@ -190,8 +215,10 @@ TEST_CASE("trackgen bake: Ride of Steel at bank 0 has the expected length and va
     CHECK(track.spacing() <= 0.25);
     check_orthonormal(track);
     // The zero-bank frame closes and keeps a constant roll rate on the real track too.
-    const double eps = 1e-7;
-    CHECK(norm(track.eval(0.0).up - track.eval(track.length() - eps).up) <= 1e-6);
+    const SeamMiss miss = seam_miss(track);
+    INFO("up miss " << miss.up << ", pos miss " << miss.pos);
+    CHECK(miss.up <= 1e-5);
+    CHECK(miss.pos <= 1e-5);
     const double rate0 = roll_rate(track.samples().front());
     for (const TrackSample &smp : track.samples()) {
         INFO("s = " << smp.s);
@@ -295,4 +322,85 @@ TEST_CASE("trackgen bake: bad input is rejected") {
     CHECK_THROWS_AS(static_cast<void>(
                         bake_sh_to_s(helix_plan(), elev, std::numeric_limits<double>::quiet_NaN())),
                     std::invalid_argument);
+}
+
+TEST_CASE("trackgen bake: a feature between Simpson probes is not missed") {
+    // A 1 m rise and return between sh = 10.30 and 10.45: every probe of the 1 m panel [10, 11]
+    // (10, 10.25, 10.5, 10.75, 11) sees flat track, so without splitting at the knots the
+    // estimate converges at once and misses about 2 m of length.
+    const std::vector<ElevationKnot> knots = {{.sh = 0.0, .z = 0.0, .slope = 0.0, .z2 = 0.0},
+                                              {.sh = 10.30, .z = 0.0, .slope = 0.0, .z2 = 0.0},
+                                              {.sh = 10.375, .z = 1.0, .slope = 0.0, .z2 = 0.0},
+                                              {.sh = 10.45, .z = 0.0, .slope = 0.0, .z2 = 0.0}};
+    const double plan_len = helix_plan().length();
+    const Elevation elev(knots, plan_len);
+    // Reference: the track is flat outside the bump; composite Simpson on each bump segment.
+    const auto jac_at = [&elev](double sh) { return std::hypot(1.0, elev.dz(sh)); };
+    double bump = 0.0;
+    const int panels = 50000;
+    for (const auto &[from, to] : {std::pair{10.30, 10.375}, std::pair{10.375, 10.45}}) {
+        const double width = (to - from) / panels;
+        for (int idx = 0; idx < panels; ++idx) {
+            const double low = from + (idx * width);
+            bump += (jac_at(low) + (4.0 * jac_at(low + (0.5 * width))) + jac_at(low + width)) *
+                    width / 6.0;
+        }
+    }
+    const double want = plan_len - 0.15 + bump;
+    REQUIRE(want - plan_len > 1.8);
+    CHECK(std::abs(bake_sh_to_s(helix_plan(), elev, plan_len) - want) <= 1e-8);
+}
+
+TEST_CASE("trackgen bake: the arc-length inversion stays bracketed over a tall narrow hill") {
+    // A 20 m hill 4 m wide, with fine steps (ds_max / 5 = 12 m) far wider than the hill: plain
+    // Newton overshoots the hill and cycles. Past the hill the track is flat on the circle, so
+    // every sample there sits at sh = s − (L − plan length).
+    Profile prof;
+    prof.knots = {{.sh = 0.0, .z = 0.0, .slope = 0.0, .z2 = 0.0},
+                  {.sh = 2.0, .z = 0.0, .slope = 0.0, .z2 = 0.0},
+                  {.sh = 4.0, .z = 20.0, .slope = 0.0, .z2 = 0.0},
+                  {.sh = 6.0, .z = 0.0, .slope = 0.0, .z2 = 0.0}};
+    const BakedTrack baked = bake_track(helix_plan(), prof, zero_bank, 60.0);
+    const double plan_len = helix_plan().length();
+    const double extra = baked.track.length() - plan_len;
+    CHECK(extra > 30.0);
+    for (const TrackSample &smp : baked.track.samples()) {
+        const double sh = smp.s - extra;
+        if (sh > 6.0) {
+            INFO("s = " << smp.s);
+            const PlanPoint want = helix_plan().point(sh);
+            CHECK(norm(smp.pos - Vec3{.x = want.x, .y = want.y, .z = 0.0}) <= 1e-9);
+        }
+    }
+}
+
+TEST_CASE("trackgen bake: an overflowing elevation is rejected, not integrated forever") {
+    // Finite knots whose Hermite evaluation overflows: z2 is scaled by the squared segment length.
+    const std::vector<ElevationKnot> knots = {{.sh = 0.0, .z = 0.0, .slope = 0.0, .z2 = 1e308},
+                                              {.sh = 90.0, .z = 0.0, .slope = 0.0, .z2 = 1e308}};
+    Profile prof;
+    prof.knots = knots;
+    CHECK_THROWS_AS(static_cast<void>(bake_track(helix_plan(), prof, zero_bank)),
+                    std::runtime_error);
+    const Elevation elev(knots, helix_plan().length());
+    CHECK_THROWS_AS(static_cast<void>(bake_sh_to_s(helix_plan(), elev, 50.0)), std::runtime_error);
+}
+
+TEST_CASE("trackgen bake: a non-finite bank between output samples is rejected naming s") {
+    // NaN only at fine index 1, which no output sample keeps but sample 0's stencil reads.
+    const double fine_step = helix_bake().track.spacing() / 5.0;
+    const auto bank = [fine_step](double arc) {
+        return arc > 0.5 * fine_step && arc < 1.5 * fine_step
+                   ? std::numeric_limits<double>::quiet_NaN()
+                   : 0.0;
+    };
+    try {
+        static_cast<void>(bake_track(helix_plan(), helix_profile(), bank));
+        FAIL("a NaN bank was accepted");
+    } catch (const std::runtime_error &err) {
+        const std::string what = err.what();
+        INFO(what);
+        CHECK(what.find("bank") != std::string::npos);
+        CHECK(what.find("s = ") != std::string::npos);
+    }
 }

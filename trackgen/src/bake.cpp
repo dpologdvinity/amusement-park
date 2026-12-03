@@ -41,7 +41,9 @@ constexpr double kMaxSamples = 1e7;
 constexpr std::size_t kMinSamples = 4;
 /// Newton on s(sh) stops when the arc-length residual is below this (m).
 constexpr double kNewtonTolerance = 1e-10;
-constexpr int kNewtonIterations = 50;
+/// Iteration cap of the inversion. Bisection alone narrows a 2 km bracket to 1e-13 m in about
+/// 55 steps, so this is reached only if s(sh) is broken.
+constexpr int kInversionIterations = 200;
 /// Orthonormality tolerances of the output samples.
 constexpr double kTangentTolerance = 1e-9;
 constexpr double kUpTolerance = 1e-6;
@@ -109,6 +111,11 @@ double refine(const Elevation &elev, const Panel &pan, Budget budget) {
     const Panel left = make_panel(elev, pan.low, mid, pan.f_lo, pan.f_mid);
     const Panel right = make_panel(elev, mid, pan.high, pan.f_mid, pan.f_hi);
     const double delta = left.area + right.area - pan.area;
+    // A NaN estimate never meets the tolerance, so it would recurse to full depth (2³⁰ panels).
+    if (!std::isfinite(delta)) {
+        throw std::runtime_error("bake: non-finite arc-length integrand on sh in [" +
+                                 std::to_string(pan.low) + ", " + std::to_string(pan.high) + "]");
+    }
     if (budget.depth <= 0 || std::abs(delta) <= 15.0 * budget.tol) {
         return left.area + right.area + (delta / 15.0);
     }
@@ -121,17 +128,11 @@ struct ShRange {
     double from, to;
 };
 
-/// Arc length `∫J dsh` over @p range to absolute tolerance @p tol.
-///
-/// The range is first cut into equal panels no wider than kMaxPanel, each refined adaptively
-/// with its share of the tolerance. Adaptive Simpson judges convergence from a handful of
-/// samples, so on one wide panel it can be fooled: if every sample happens to see the same J (a
-/// constant-grade stretch, with the hills between the samples) it accepts a badly wrong
-/// estimate. Panels far narrower than the elevation knot spacing can't miss a feature that way.
-double arc_length(const Elevation &elev, ShRange range, double tol) {
+/// `∫J dsh` over one knot-free @p range, cut into equal panels no wider than kMaxPanel, each
+/// refined adaptively with its share of @p tol.
+double piece_length(const Elevation &elev, ShRange range, double tol) {
     const double span = range.to - range.from;
-    const auto panels =
-        static_cast<std::size_t>(std::max(1.0, std::ceil(std::abs(span) / kMaxPanel)));
+    const auto panels = static_cast<std::size_t>(std::max(1.0, std::ceil(span / kMaxPanel)));
     const double width = span / static_cast<double>(panels);
     const Budget budget{.tol = tol / static_cast<double>(panels), .depth = kSimpsonDepth};
     double sum = 0.0;
@@ -149,6 +150,37 @@ double arc_length(const Elevation &elev, ShRange range, double tol) {
     return sum;
 }
 
+/// Arc length `∫J dsh` over @p range, which must satisfy `0 ≤ from ≤ to ≤ plan length`, to
+/// absolute tolerance @p tol.
+///
+/// Adaptive Simpson judges convergence from a handful of samples, so it can be fooled: if every
+/// sample of a panel sees the same J while a hill sits between them, it accepts a badly wrong
+/// estimate at once. So the range is first split at every elevation knot inside it (each piece is
+/// then a single quintic, with no knot-to-knot feature to hide) and each piece is cut into
+/// panels no wider than kMaxPanel. The tolerance is shared out in proportion to width.
+double arc_length(const Elevation &elev, ShRange range, double tol) {
+    const double span = range.to - range.from;
+    if (!(span > 0.0)) {
+        return 0.0;
+    }
+    const auto &knots = elev.knots();
+    auto next =
+        std::upper_bound(knots.begin(), knots.end(), range.from,
+                         [](double arc, const ElevationKnot &knot) { return arc < knot.sh; });
+    double sum = 0.0;
+    double piece_start = range.from;
+    while (piece_start < range.to) {
+        const double piece_end = (next != knots.end() && next->sh < range.to) ? next->sh : range.to;
+        sum += piece_length(elev, {.from = piece_start, .to = piece_end},
+                            tol * (piece_end - piece_start) / span);
+        piece_start = piece_end;
+        if (next != knots.end()) {
+            ++next;
+        }
+    }
+    return sum;
+}
+
 /// `"s = <arc>"` at full precision, for error messages.
 std::string at_s(double arc) {
     std::ostringstream out;
@@ -157,12 +189,17 @@ std::string at_s(double arc) {
     return out.str();
 }
 
-/// `sh` of every fine grid point `j·L/M`, j = 0..M−1, found by marching: from the previous
-/// point, Newton's method on `f(sh) = s_prev + ∫_{sh_prev}^{sh} J − s_target` with
-/// `f'(sh) = J(sh) ≥ 1`. f is increasing and smooth, and the first guess (one Euler step from the
-/// previous point) is already close, so Newton converges in a few iterations. Each step's integral
-/// gets its share of the whole-loop tolerance, so the accumulated arc length stays within
-/// kArcTolerance.
+/// `sh` of every fine grid point `j·L/M`, j = 0..M−1, by marching: each point solves
+/// `s(sh) = s_target` starting from the previous point, where `s(sh)` is increasing (`ds/dsh =
+/// J ≥ 1`).
+///
+/// The solve is a safeguarded Newton iteration. It keeps a bracket `[low, high]` with
+/// `s(low) ≤ s_target ≤ s(high)`, starting from the previous point and the end of the loop, and
+/// shrinks it with every evaluation. A Newton step `sh − (s(sh) − s_target)/J(sh)` that would
+/// leave the bracket is replaced by bisection. Plain Newton can cycle: over a hill narrower than
+/// a fine step, a guess past the hill overshoots back before it and returns. `s(sh)` is
+/// accumulated from `low`, the highest point known to fall short. Each integral gets its share of
+/// the whole-loop tolerance, so the accumulated arc length stays within kArcTolerance.
 std::vector<double> invert_arc_length(const PlanCurve &plan, const Elevation &elev, double length,
                                       std::size_t count) {
     std::vector<double> out(count, 0.0);
@@ -171,16 +208,29 @@ std::vector<double> invert_arc_length(const PlanCurve &plan, const Elevation &el
     double s_prev = 0.0;
     for (std::size_t idx = 1; idx < count; ++idx) {
         const double target = length * static_cast<double>(idx) / static_cast<double>(count);
+        double low = sh_prev;
+        double s_low = s_prev;
+        double high = plan_len;
         double guess = sh_prev + ((target - s_prev) / jacobian(elev, sh_prev));
         bool converged = false;
-        for (int iter = 0; iter < kNewtonIterations; ++iter) {
-            const double tol = kArcTolerance * std::abs(guess - sh_prev) / plan_len;
-            const double s_here = s_prev + arc_length(elev, {.from = sh_prev, .to = guess}, tol);
+        for (int iter = 0; iter < kInversionIterations; ++iter) {
+            // Also catches a NaN step (a non-finite J).
+            if (std::isnan(guess) || guess <= low || guess >= high) {
+                guess = 0.5 * (low + high);
+            }
+            const double tol = kArcTolerance * (guess - low) / plan_len;
+            const double s_here = s_low + arc_length(elev, {.from = low, .to = guess}, tol);
             const double miss = s_here - target;
             if (std::abs(miss) <= kNewtonTolerance) {
                 s_prev = s_here;
                 converged = true;
                 break;
+            }
+            if (miss < 0.0) {
+                low = guess;
+                s_low = s_here;
+            } else {
+                high = guess;
             }
             guess -= miss / jacobian(elev, guess);
         }
@@ -321,7 +371,13 @@ BakedTrack bake_track(const PlanCurve &plan, const Profile &profile,
         const double arc = static_cast<double>(idx) * step;
         const Vec3 &tan = fine[idx].d1;
         const Vec3 closed = roll(rmf.up[idx], tan, -twist * arc / length);
-        fine_up[idx] = roll(closed, tan, bank_rad(arc));
+        const double bank = bank_rad(arc);
+        // Checked here, at the fine coordinate: a NaN between output samples would otherwise
+        // reach only the derivative stencils, which the sample checks don't see.
+        if (!std::isfinite(bank)) {
+            throw std::runtime_error("bake: bank_rad is not finite at " + at_s(arc));
+        }
+        fine_up[idx] = roll(closed, tan, bank);
     }
 
     // up' and up'' by 5-point central differences on the periodic fine grid:

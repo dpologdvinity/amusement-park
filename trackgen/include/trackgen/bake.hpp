@@ -16,6 +16,12 @@
  * `up = cos φ·u0 + sin φ·(T × u0)` with `φ = bank_rad(s) − Θ·s/L`, where `u0` is the RMF vector.
  * A positive bank therefore rotates up toward `T × u0` (the rider's right on an upright track).
  * With `bank_rad ≡ 0`, `up` is exactly the closed RMF, i.e. the unbanked frame.
+ *
+ * Seam requirement. `up'` and `up''` are finite differences on a periodic grid that straddles
+ * `s = 0 / L`, so `bank_rad` must define a smooth periodic *rotation* across the seam: the
+ * angles at `s → L` and `s = 0` may differ by whole turns (2πk), but the rotation and its
+ * derivatives must match. A bank that jumps at the seam (e.g. `0.3·s/L`) still passes the
+ * orthonormality checks, but gives wrong `up'`/`up''` there, growing as `ds_max` shrinks.
  */
 #pragma once
 
@@ -36,15 +42,18 @@ namespace coaster::trackgen {
 /// 1e-6 and `up·d1 = 0` within 1e-6.
 /// @throws std::invalid_argument if @p bank_rad is empty, @p ds_max is not positive and finite,
 ///         or the track would get fewer than 4 or more than 10⁷ samples.
-/// @throws std::runtime_error naming `s` if a sample fails the orthonormality check (e.g. a
-///         non-finite bank), or if the arc-length inversion does not converge; also anything
-///         Elevation, validate_zone or validate_marker throw.
+/// @throws std::runtime_error naming `s` if @p bank_rad returns a non-finite value at any fine
+///         grid point, a sample fails the orthonormality check, or the arc-length inversion does
+///         not converge; std::runtime_error if the elevation's slope is not finite somewhere
+///         (e.g. Hermite overflow); also anything Elevation, validate_zone or validate_marker
+///         throw.
 BakedTrack bake_track(const PlanCurve &plan, const Profile &profile,
                       const std::function<double(double)> &bank_rad, double ds_max = 0.25);
 
 /// 3D heartline arc length `s` from the lift crest (`sh = 0`) to horizontal arc length @p arc,
-/// by adaptive Simpson integration of `√(1 + z'(sh)²)` to 1e-9.
+/// by adaptive Simpson integration of `√(1 + z'(sh)²)` to 1e-9, split at every elevation knot.
 /// @throws std::invalid_argument unless `0 ≤ arc ≤ plan.length()`.
+/// @throws std::runtime_error if the integrand is not finite somewhere on [0, arc].
 double bake_sh_to_s(const PlanCurve &plan, const Elevation &elevation, double arc);
 
 } // namespace coaster::trackgen
