@@ -16,9 +16,17 @@ doctest_discover_tests(coaster_tests)
 # than in coaster_test_support (core only).
 add_executable(trackgen_tests trackgen/fixtures.cpp trackgen/test_osm_plan.cpp
                               trackgen/test_profile.cpp trackgen/test_bake.cpp
-                              trackgen/test_banking.cpp
+                              trackgen/test_banking.cpp trackgen/test_pipeline.cpp
                               support/test_plans.cpp)
 target_link_libraries(trackgen_tests PRIVATE coaster_trackgen coaster_test_support)
 target_include_directories(trackgen_tests PRIVATE ${PROJECT_SOURCE_DIR}/third_party)
 target_compile_definitions(trackgen_tests PRIVATE REPO_ROOT="${CMAKE_SOURCE_DIR}")
 doctest_discover_tests(trackgen_tests)
+
+# The baked real track comes from the build-time custom target in the top-level CMakeLists.
+add_executable(tools_tests tools/test_trackbuild.cpp)
+target_link_libraries(tools_tests PRIVATE coaster_core)
+target_include_directories(tools_tests PRIVATE ${PROJECT_SOURCE_DIR}/third_party)
+target_compile_definitions(tools_tests PRIVATE RIDE_TRK_PATH="${RIDE_TRK_PATH}")
+add_dependencies(tools_tests ride_of_steel_trk)
+doctest_discover_tests(tools_tests)
