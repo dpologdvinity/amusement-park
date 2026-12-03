@@ -303,13 +303,16 @@ void Simulator::step() {
     }
     wrapped = std::max(wrapped, 0.0);
 
+    // The closing solve can throw, so run it before touching state_ (a failed step changes
+    // nothing).
+    const double acc_end = accel_at({.s = wrapped, .v = vel1}, seed);
     state_.s = wrapped;
     state_.v = vel1;
+    state_.a = acc_end;
     state_.lap = lap;
     ++steps_;
     // Divide by the rate instead of accumulating kDt, so t is the correctly rounded step time.
     state_.t = static_cast<double>(steps_) / kStepRate;
-    state_.a = accel_at({.s = state_.s, .v = state_.v}, seed);
     note_speed();
 }
 

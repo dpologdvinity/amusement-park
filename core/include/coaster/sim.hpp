@@ -1,7 +1,8 @@
 /**
  * @file sim.hpp
  * @brief 1-DOF Lagrangian train simulator (spec section 6.3): gravity, implicit rolling
- *        friction, aerodynamic drag, integrated with fixed-step RK4 at 1 kHz.
+ *        friction, aerodynamic drag and force zones (chain, tire drive, brake, station),
+ *        integrated with fixed-step RK4 at 1 kHz, plus rider g-forces from the integrated state.
  *
  * The coupled train has one degree of freedom: the lead car's heartline arc length `s`. Car `i`
  * (0 = lead) sits at `wrap(s − i·car_pitch)`, with its centre of mass at `p_i = H + δ·up`. The
@@ -80,7 +81,9 @@ class Simulator {
     [[nodiscard]] std::uint8_t active_zone_kinds() const;
 
     /// Advance one RK4 step of `kDt`.
-    /// @throws std::runtime_error if the implicit friction solve fails to converge.
+    /// @throws std::runtime_error if the implicit friction solve fails to converge or yields a
+    ///         non-finite acceleration, or the generalized mass isn't positive. The state is left
+    ///         as it was before the call.
     void step();
     /// Advance @p count steps (none if count <= 0).
     void step_n(int count);
