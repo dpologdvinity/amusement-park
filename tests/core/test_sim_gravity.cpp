@@ -5,6 +5,7 @@
  *        the train state as cars wrap past `s = 0` (Review Focus 3).
  */
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
@@ -265,4 +266,26 @@ TEST_CASE("sim_gravity: brake, chain and station zones reject a negative target 
     zone.kind = ZoneKind::TireDrive;
     zone.target_speed = -1.0;
     CHECK_NOTHROW(Simulator(track, TrainParams{}, {zone}, 0.0));
+}
+
+TEST_CASE("sim_gravity: validate_zone rejects a zone kind outside TireDrive..Station") {
+    // The kind is a baked-format byte, so an out-of-range value must not survive validation.
+    const Track track = flat_circle(30.0);
+    Zone zone{.kind = ZoneKind::TireDrive,
+              .s_begin = 10.0,
+              .s_end = 20.0,
+              .target_speed = 1.0,
+              .max_force = 1000.0,
+              .gain = 2.0};
+    for (const int kind : {0, 5, 99, 255}) {
+        CAPTURE(kind);
+        zone.kind = static_cast<ZoneKind>(static_cast<std::uint8_t>(kind));
+        CHECK_THROWS_AS(validate_zone(zone, track.length()), std::invalid_argument);
+        CHECK_THROWS_AS(Simulator(track, TrainParams{}, {zone}, 0.0), std::invalid_argument);
+    }
+    for (const ZoneKind kind :
+         {ZoneKind::TireDrive, ZoneKind::Chain, ZoneKind::Brake, ZoneKind::Station}) {
+        zone.kind = kind;
+        CHECK_NOTHROW(validate_zone(zone, track.length()));
+    }
 }

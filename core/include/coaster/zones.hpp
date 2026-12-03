@@ -51,11 +51,13 @@ struct Marker {
     double target_t_crest = std::numeric_limits<double>::quiet_NaN();
 };
 
-/// Check a zone against a track of length @p track_length. Bounds must be finite and inside
-/// [0, track_length]; their order isn't constrained here. `target_speed` must be finite (and
-/// non-negative unless the kind is TireDrive: a negative Brake target makes its force jump at
-/// `v = 0`, a Chain would let the train roll back, a Station would drive it backward), and
-/// `max_force` and `gain` finite and non-negative, and `gain` at most `kMaxZoneGain`.
+/// Check a zone against a track of length @p track_length. `kind` must be one of the four
+/// ZoneKind values (so a validated zone always round-trips through the baked format). Bounds must
+/// be finite and inside [0, track_length]; their order isn't constrained here. `target_speed` must
+/// be finite (and non-negative unless the kind is TireDrive: a negative Brake target makes its
+/// force jump at `v = 0`, a Chain would let the train roll back, a Station would drive it
+/// backward), and `max_force` and `gain` finite and non-negative, and `gain` at most
+/// `kMaxZoneGain`.
 /// @throws std::invalid_argument naming the first bad field.
 void validate_zone(const Zone &zone, double track_length);
 

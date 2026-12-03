@@ -24,6 +24,10 @@ bool within(double val, double length) { return std::isfinite(val) && val >= 0.0
 } // namespace
 
 void validate_zone(const Zone &zone, double track_length) {
+    // Kind is a baked-format byte; reject values the format can't round-trip.
+    if (zone.kind < ZoneKind::TireDrive || zone.kind > ZoneKind::Station) {
+        reject("kind must be TireDrive, Chain, Brake or Station");
+    }
     if (!within(zone.s_begin, track_length) || !within(zone.s_end, track_length)) {
         reject("s_begin and s_end must be finite and inside [0, track length]");
     }
