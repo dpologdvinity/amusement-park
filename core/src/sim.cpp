@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -45,6 +46,20 @@ double sign0(double val) {
 
 /// True for finite values >= 0 (false for NaN and infinities).
 bool non_negative(double val) { return std::isfinite(val) && val >= 0.0; }
+
+/// True if the wrapped arc length @p arc lies in `[s_begin, s_end)`. A zone with
+/// `s_begin > s_end` spans the seam: it covers `[s_begin, L)` and `[0, s_end)`.
+bool in_zone(const Zone &zone, double arc) {
+    if (zone.s_begin <= zone.s_end) {
+        return arc >= zone.s_begin && arc < zone.s_end;
+    }
+    return arc >= zone.s_begin || arc < zone.s_end;
+}
+
+/// Bit for @p kind in the active-zone mask.
+std::uint8_t kind_bit(ZoneKind kind) {
+    return static_cast<std::uint8_t>(1U << static_cast<unsigned>(kind));
+}
 
 } // namespace
 
@@ -79,6 +94,7 @@ Simulator::Simulator(const Track &track, TrainParams params, std::vector<Zone> z
     loads_.resize(static_cast<std::size_t>(params_.cars));
     state_.s = track.wrap(start_s);
     refresh_accel();
+    note_speed();
 }
 
 void Simulator::set_dissipation(Dissipation diss) {
@@ -92,9 +108,91 @@ void Simulator::set_velocity(double speed) {
     }
     state_.v = speed;
     refresh_accel();
+    note_speed();
 }
 
 void Simulator::dispatch() { dispatched_ = true; }
+
+void Simulator::note_speed() {
+    if (std::abs(state_.v) >= kStillSpeed) {
+        still_since_ = -1;
+    } else if (still_since_ < 0) {
+        still_since_ = steps_;
+    }
+}
+
+double Simulator::zone_weight(const Zone &zone, double lead_arc) const {
+    if (zone.kind == ZoneKind::Station) {
+        return in_zone(zone, track_->wrap(lead_arc)) ? 1.0 : 0.0;
+    }
+    int inside = 0;
+    for (int i = 0; i < params_.cars; ++i) {
+        if (in_zone(zone, track_->wrap(car_arc(i, lead_arc)))) {
+            ++inside;
+        }
+    }
+    if (zone.kind == ZoneKind::Chain) {
+        return inside > 0 ? 1.0 : 0.0;
+    }
+    return static_cast<double>(inside) / static_cast<double>(params_.cars);
+}
+
+double Simulator::zone_force(Phase phase) const {
+    const double total_mass = params_.total_mass();
+    const int lap = state_.lap + static_cast<int>(std::floor(phase.s / track_->length()));
+    double force = 0.0;
+    for (const Zone &zone : zones_) {
+        const double weight = zone_weight(zone, phase.s);
+        if (weight == 0.0) {
+            continue;
+        }
+        double target = zone.target_speed;
+        double lower = -zone.max_force;
+        double upper = zone.max_force;
+        switch (zone.kind) {
+        case ZoneKind::Chain:
+            lower = 0.0; // Pushes only, which also stops rollback.
+            break;
+        case ZoneKind::Brake:
+            upper = 0.0; // Retards only.
+            break;
+        case ZoneKind::Station:
+            if (!dispatched_ || lap != 0) {
+                target = 0.0; // Held until dispatched, and holds the train on returning.
+            }
+            break;
+        case ZoneKind::TireDrive:
+            break;
+        }
+        force += weight * std::clamp(zone.gain * total_mass * (target - phase.v), lower, upper);
+    }
+    return force;
+}
+
+bool Simulator::stopped_in_station() const {
+    if (state_.lap < 1 || still_since_ < 0) {
+        return false;
+    }
+    if (static_cast<double>(steps_ - still_since_) < kStillTime * kStepRate) {
+        return false;
+    }
+    return std::ranges::any_of(zones_, [this](const Zone &zone) {
+        return zone.kind == ZoneKind::Station && in_zone(zone, state_.s);
+    });
+}
+
+std::uint8_t Simulator::active_zone_kinds() const {
+    std::uint8_t mask = 0;
+    if (!dissipation_.zones) {
+        return mask;
+    }
+    for (const Zone &zone : zones_) {
+        if (zone_weight(zone, state_.s) > 0.0) {
+            mask = static_cast<std::uint8_t>(mask | kind_bit(zone.kind));
+        }
+    }
+    return mask;
+}
 
 double Simulator::car_arc(int index, double lead_arc) const {
     return lead_arc - (static_cast<double>(index) * params_.car_pitch);
@@ -140,7 +238,7 @@ double Simulator::accel_at(Phase phase, double seed) {
     const double dir = sign0(phase.v);
     const double q_drag =
         dissipation_.drag ? -dir * 0.5 * params_.air_density * params_.cda * speed_sq : 0.0;
-    const double q_zones = 0.0; // Force zones arrive in Task 5.
+    const double q_zones = dissipation_.zones ? zone_force(phase) : 0.0;
     const double q_fixed = q_grav + q_drag + q_zones - (0.5 * gen_mass_d1 * speed_sq);
     const bool friction = dissipation_.friction && dir != 0.0;
 
@@ -198,6 +296,7 @@ void Simulator::step() {
     // Divide by the rate instead of accumulating kDt, so t is the correctly rounded step time.
     state_.t = static_cast<double>(steps_) / kStepRate;
     state_.a = accel_at({.s = state_.s, .v = state_.v}, seed);
+    note_speed();
 }
 
 void Simulator::step_n(int count) {

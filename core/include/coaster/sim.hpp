@@ -10,7 +10,7 @@
  *     M(s)·a + ½·M'(s)·v² = Q_grav + Q_fric(a) + Q_drag + Q_zones,
  *
  * with `M = Σ m|p_i'|²`. Friction depends on the wheel loads, so it's solved by fixed-point
- * iteration (see implicit.hpp). `Q_zones` is zero until force zones are added (Task 5).
+ * iteration (see implicit.hpp). `Q_zones` sums the force-zone terms (zone_force in sim.cpp).
  */
 #pragma once
 
@@ -51,6 +51,9 @@ class Simulator {
     static constexpr double kDt = 0.001;
     /// Steps per second, 1 / kDt.
     static constexpr double kStepRate = 1000.0;
+    /// `stopped_in_station` needs |v| below this (m/s) for kStillTime seconds.
+    static constexpr double kStillSpeed = 0.01;
+    static constexpr double kStillTime = 1.0;
 
     /// Place the train at rest with its lead car at `wrap(start_s)`.
     /// @throws std::invalid_argument if @p start_s isn't finite, there are no cars, the car mass
@@ -64,9 +67,15 @@ class Simulator {
     /// Set the speed (m/s along +s); `a` is recomputed for the current state.
     /// @throws std::invalid_argument if @p speed isn't finite (the state is left unchanged).
     void set_velocity(double speed);
-    /// Release the train from the station (consumed by the station zone in Task 5).
+    /// Release the train from the station (the Station zone then drives it out on lap 0).
     void dispatch();
     [[nodiscard]] bool dispatched() const { return dispatched_; }
+    /// True once the train has completed a lap (`lap >= 1`), the lead car is in a Station zone,
+    /// and `|v| < 0.01` has held for at least 1.0 s.
+    [[nodiscard]] bool stopped_in_station() const;
+    /// Bitmask `1 << kind` over the zones acting on the train now: Chain, TireDrive and Brake
+    /// zones with any car inside, Station zones with the lead car inside. 0 if zones are disabled.
+    [[nodiscard]] std::uint8_t active_zone_kinds() const;
 
     /// Advance one RK4 step of `kDt`.
     /// @throws std::runtime_error if the implicit friction solve fails to converge.
@@ -110,6 +119,15 @@ class Simulator {
     [[nodiscard]] CarPoint car_point(double arc) const;
     /// Arc length of car @p index (0 = lead) when the lead car is at @p lead_arc (unwrapped).
     [[nodiscard]] double car_arc(int index, double lead_arc) const;
+    /// Fraction of the zone's force that acts with the lead car at @p lead_arc (unwrapped): 1 or 0
+    /// for Chain (any car inside) and Station (lead car inside), the share of cars inside for
+    /// TireDrive and Brake.
+    [[nodiscard]] double zone_weight(const Zone &zone, double lead_arc) const;
+    /// Generalized force from all zones at @p phase; the lap is `state_.lap` plus the whole turns
+    /// that `phase.s` lies beyond [0, L) (RK4 stage arcs can cross the seam before `lap` ticks).
+    [[nodiscard]] double zone_force(Phase phase) const;
+    /// Record whether the train is slower than kStillSpeed, and since which step.
+    void note_speed();
     /// Solve for the acceleration at @p phase seeded with @p seed; updates last_iterations_.
     double accel_at(Phase phase, double seed);
     [[nodiscard]] EnergyTerms energy_terms() const;
@@ -124,7 +142,8 @@ class Simulator {
     bool dispatched_ = false;
     std::int64_t steps_ = 0; ///< Steps taken; t = steps_ / kStepRate exactly.
     int last_iterations_ = 0;
-    std::vector<CarLoad> loads_; ///< Scratch for accel_at, sized to the car count.
+    std::int64_t still_since_ = -1; ///< Step at which |v| dropped below kStillSpeed; -1 if not.
+    std::vector<CarLoad> loads_;    ///< Scratch for accel_at, sized to the car count.
 };
 
 } // namespace coaster
