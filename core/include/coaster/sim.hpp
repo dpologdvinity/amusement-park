@@ -134,11 +134,11 @@ class Simulator {
     [[nodiscard]] double zone_weight(const Zone &zone, double lead_arc) const;
     /// Generalized force from all zones at @p phase; the lap is `phase.lap` plus the whole turns
     /// that `phase.s` lies beyond [0, L) (RK4 stage arcs can cross the seam before `lap` ticks).
-    [[nodiscard]] double zone_force(Phase phase) const;
+    [[nodiscard]] double zone_force(const Phase &phase) const;
     /// Record whether the train is slower than kStillSpeed, and since which step.
     void note_speed();
     /// Solve for the acceleration at @p phase seeded with @p seed; updates last_iterations_.
-    double accel_at(Phase phase, double seed);
+    double accel_at(const Phase &phase, double seed);
     [[nodiscard]] EnergyTerms energy_terms() const;
     /// Recompute `state_.a` at the current state and reset the iteration count to that solve.
     void refresh_accel();

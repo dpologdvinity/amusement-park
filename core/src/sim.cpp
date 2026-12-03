@@ -144,7 +144,7 @@ double Simulator::zone_weight(const Zone &zone, double lead_arc) const {
     return static_cast<double>(inside) / static_cast<double>(params_.cars);
 }
 
-double Simulator::zone_force(Phase phase) const {
+double Simulator::zone_force(const Phase &phase) const {
     const double total_mass = params_.total_mass();
     const int lap = phase.lap + static_cast<int>(std::floor(phase.s / track_->length()));
     double force = 0.0;
@@ -226,7 +226,7 @@ void Simulator::refresh_accel() {
     state_.a = accel_at({.s = state_.s, .v = state_.v, .lap = state_.lap}, state_.a);
 }
 
-double Simulator::accel_at(Phase phase, double seed) {
+double Simulator::accel_at(const Phase &phase, double seed) {
     const double mass = params_.car_mass();
     const double grav = params_.gravity;
     const Vec3 lift{.x = 0.0, .y = 0.0, .z = grav}; // −(0,0,−g)
