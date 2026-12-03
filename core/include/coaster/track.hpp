@@ -17,7 +17,8 @@ namespace coaster {
 
 /// One stored sample. `s` is its arc length; derivatives are with respect to `s`.
 /// `Track` does not check that `d1` is unit length or that `up` is unit length and perpendicular
-/// to `d1`; that orthonormality validation is planned for the bake step (issue #8).
+/// to `d1`; the bake step (`trackgen::bake_track`) enforces that orthonormality on every sample it
+/// produces.
 struct TrackSample {
     double s;
     Vec3 pos, d1, d2;

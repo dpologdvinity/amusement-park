@@ -12,9 +12,12 @@ include(${PROJECT_SOURCE_DIR}/third_party/doctest/doctest.cmake)
 doctest_discover_tests(coaster_tests)
 
 # trackgen tests read repository files (OSM export, profile.json) through REPO_ROOT.
+# support/test_plans.cpp builds analytic plan curves, so it needs trackgen and lives here rather
+# than in coaster_test_support (core only).
 add_executable(trackgen_tests trackgen/fixtures.cpp trackgen/test_osm_plan.cpp
-                              trackgen/test_profile.cpp)
-target_link_libraries(trackgen_tests PRIVATE coaster_trackgen)
+                              trackgen/test_profile.cpp trackgen/test_bake.cpp
+                              support/test_plans.cpp)
+target_link_libraries(trackgen_tests PRIVATE coaster_trackgen coaster_test_support)
 target_include_directories(trackgen_tests PRIVATE ${PROJECT_SOURCE_DIR}/third_party)
 target_compile_definitions(trackgen_tests PRIVATE REPO_ROOT="${CMAKE_SOURCE_DIR}")
 doctest_discover_tests(trackgen_tests)
