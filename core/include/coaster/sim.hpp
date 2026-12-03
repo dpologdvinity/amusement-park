@@ -102,10 +102,11 @@ class Simulator {
     [[nodiscard]] RiderG rider_g() const;
 
   private:
-    /// A point in phase space: lead-car arc length and speed.
+    /// A point in phase space: lead-car arc length, speed, and the lap that `s` is measured from.
     struct Phase {
         double s;
         double v;
+        int lap; ///< Lap count that applies at `s = 0`, before adding whole turns of `s` beyond L.
     };
     /// Centre-of-mass position and its first two arc-length derivatives for one car.
     struct CarPoint {
@@ -131,7 +132,7 @@ class Simulator {
     /// for Chain (any car inside) and Station (lead car inside), the share of cars inside for
     /// TireDrive and Brake.
     [[nodiscard]] double zone_weight(const Zone &zone, double lead_arc) const;
-    /// Generalized force from all zones at @p phase; the lap is `state_.lap` plus the whole turns
+    /// Generalized force from all zones at @p phase; the lap is `phase.lap` plus the whole turns
     /// that `phase.s` lies beyond [0, L) (RK4 stage arcs can cross the seam before `lap` ticks).
     [[nodiscard]] double zone_force(Phase phase) const;
     /// Record whether the train is slower than kStillSpeed, and since which step.

@@ -146,7 +146,7 @@ double Simulator::zone_weight(const Zone &zone, double lead_arc) const {
 
 double Simulator::zone_force(Phase phase) const {
     const double total_mass = params_.total_mass();
-    const int lap = state_.lap + static_cast<int>(std::floor(phase.s / track_->length()));
+    const int lap = phase.lap + static_cast<int>(std::floor(phase.s / track_->length()));
     double force = 0.0;
     for (const Zone &zone : zones_) {
         const double weight = zone_weight(zone, phase.s);
@@ -223,7 +223,7 @@ Simulator::CarPoint Simulator::car_point(double arc) const {
 
 void Simulator::refresh_accel() {
     last_iterations_ = 0;
-    state_.a = accel_at({.s = state_.s, .v = state_.v}, state_.a);
+    state_.a = accel_at({.s = state_.s, .v = state_.v, .lap = state_.lap}, state_.a);
 }
 
 double Simulator::accel_at(Phase phase, double seed) {
@@ -276,17 +276,18 @@ double Simulator::accel_at(Phase phase, double seed) {
 void Simulator::step() {
     constexpr double kHalf = 0.5 * kDt;
     const double arc0 = state_.s;
+    const int lap0 = state_.lap;
     const double vel0 = state_.v;
     const double seed = state_.a;
     last_iterations_ = 0;
 
-    const double acc1 = accel_at({.s = arc0, .v = vel0}, seed);
+    const double acc1 = accel_at({.s = arc0, .v = vel0, .lap = lap0}, seed);
     const double vel2 = vel0 + (kHalf * acc1);
-    const double acc2 = accel_at({.s = arc0 + (kHalf * vel0), .v = vel2}, seed);
+    const double acc2 = accel_at({.s = arc0 + (kHalf * vel0), .v = vel2, .lap = lap0}, seed);
     const double vel3 = vel0 + (kHalf * acc2);
-    const double acc3 = accel_at({.s = arc0 + (kHalf * vel2), .v = vel3}, seed);
+    const double acc3 = accel_at({.s = arc0 + (kHalf * vel2), .v = vel3, .lap = lap0}, seed);
     const double vel4 = vel0 + (kDt * acc3);
-    const double acc4 = accel_at({.s = arc0 + (kDt * vel3), .v = vel4}, seed);
+    const double acc4 = accel_at({.s = arc0 + (kDt * vel3), .v = vel4, .lap = lap0}, seed);
 
     const double arc1 = arc0 + ((kDt / 6.0) * (vel0 + (2.0 * vel2) + (2.0 * vel3) + vel4));
     const double vel1 = vel0 + ((kDt / 6.0) * (acc1 + (2.0 * acc2) + (2.0 * acc3) + acc4));
@@ -305,7 +306,7 @@ void Simulator::step() {
 
     // The closing solve can throw, so run it before touching state_ (a failed step changes
     // nothing).
-    const double acc_end = accel_at({.s = wrapped, .v = vel1}, seed);
+    const double acc_end = accel_at({.s = wrapped, .v = vel1, .lap = lap}, seed);
     state_.s = wrapped;
     state_.v = vel1;
     state_.a = acc_end;
