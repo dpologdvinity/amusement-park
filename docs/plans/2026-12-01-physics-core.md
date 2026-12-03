@@ -36,7 +36,7 @@
 ## File Structure
 
 ```
-CMakeLists.txt                     top level: options, subdirs, ctest, track bake custom command
+CMakeLists.txt                     top level: options, subdirs, ctest; track bake custom command (planned, Task 8)
 CMakePresets.json                  presets: native-debug, native-release, native-asan, native-coverage
 .clang-format, .clang-tidy         style + lint config
 third_party/doctest/doctest.h      vendored
