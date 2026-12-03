@@ -104,15 +104,25 @@ TEST_CASE("Simulator::rider_g: a train rolling freely on an incline feels no lon
 }
 
 TEST_CASE("Simulator::rider_g: matches rider_g at the lead car's heartline") {
-    const Track track = flat_circle(30.0);
-    Simulator sim(track, TrainParams{}, {}, 10.0);
+    // The parabola's curvature varies along s, so evaluating any point other than the lead car's
+    // heartline gives different g-forces. At the apex, speed 12 is exactly free fall: the
+    // tangential acceleration has no component along up there, so vertical is 0 whatever `a` is.
+    const Track track = parabola_crest(12.0, kG);
+    Simulator sim(track, TrainParams{}, {}, kParabolaApexS);
     sim.set_dissipation({.friction = false, .drag = false, .zones = false});
-    sim.set_velocity(15.0);
+    sim.set_velocity(12.0);
     const TrainState &st = sim.state();
     const RiderG want = rider_g(track.eval(st.s), st.v, st.a, kG);
     const RiderG got = sim.rider_g();
     CHECK(got.vertical == doctest::Approx(want.vertical).epsilon(1e-12));
     CHECK(got.lateral == doctest::Approx(want.lateral).epsilon(1e-12));
     CHECK(got.longitudinal == doctest::Approx(want.longitudinal).epsilon(1e-12));
-    CHECK(got.lateral == doctest::Approx(225.0 / (30.0 * kG)).epsilon(1e-6));
+    CHECK(std::abs(got.vertical) < 1e-4);
+}
+
+TEST_CASE("rider_g: rejects motion whose g-forces overflow") {
+    // speed² overflows to infinity, and 0·inf on a straight track would otherwise give NaN.
+    const TrackPoint point = straight(100.0).eval(50.0);
+    CHECK_THROWS_AS((void)rider_g(point, 1e200, 0.0, kG), std::overflow_error);
+    CHECK_THROWS_AS((void)rider_g(point, 0.0, 1e308, 1e-300), std::overflow_error);
 }

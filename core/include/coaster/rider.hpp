@@ -37,6 +37,7 @@ struct RiderG {
 /// @throws std::invalid_argument if @p gravity isn't finite and positive, or @p speed or @p accel
 ///         isn't finite.
 /// @throws std::domain_error if `point.d1` has zero length.
+/// @throws std::overflow_error if the g-forces aren't finite (e.g. `speed²` overflows).
 [[nodiscard]] RiderG rider_g(const TrackPoint &point, double speed, double accel, double gravity);
 
 } // namespace coaster

@@ -24,11 +24,17 @@ RiderG rider_g(const TrackPoint &point, double speed, double accel, double gravi
         gravity;
     const Vec3 tangent = normalized(point.d1);
     const Vec3 left = cross(point.up, tangent);
-    return {
+    const RiderG result{
         .vertical = dot(force, point.up),
         .lateral = dot(force, left),
         .longitudinal = dot(force, tangent),
     };
+    // Finite inputs can still overflow (speed² or accel/g), and 0·inf then turns into NaN.
+    if (!std::isfinite(result.vertical) || !std::isfinite(result.lateral) ||
+        !std::isfinite(result.longitudinal)) {
+        throw std::overflow_error("rider_g: g-forces overflow for this speed and acceleration");
+    }
+    return result;
 }
 
 } // namespace coaster
