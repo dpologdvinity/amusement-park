@@ -17,6 +17,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "coaster/rider.hpp"
 #include "coaster/track.hpp"
 #include "coaster/train.hpp"
 #include "coaster/vec3.hpp"
@@ -92,6 +93,8 @@ class Simulator {
     /// last `set_velocity`/`set_dissipation` refresh).
     [[nodiscard]] int last_implicit_iterations() const { return last_iterations_; }
     [[nodiscard]] const TrainParams &params() const { return params_; }
+    /// Rider g-forces at the lead car's heartline for the current `(s, v, a)` (see rider.hpp).
+    [[nodiscard]] RiderG rider_g() const;
 
   private:
     /// A point in phase space: lead-car arc length and speed.
