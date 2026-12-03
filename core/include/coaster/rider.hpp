@@ -34,6 +34,8 @@ struct RiderG {
 
 /// Rider g-forces at track point @p point for arc-length speed @p speed (m/s), tangential
 /// acceleration @p accel (m/s²) and gravity @p gravity (m/s², positive, acting along −z).
+/// @throws std::invalid_argument if @p gravity isn't finite and positive, or @p speed or @p accel
+///         isn't finite.
 /// @throws std::domain_error if `point.d1` has zero length.
 [[nodiscard]] RiderG rider_g(const TrackPoint &point, double speed, double accel, double gravity);
 

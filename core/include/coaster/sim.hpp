@@ -94,6 +94,7 @@ class Simulator {
     [[nodiscard]] int last_implicit_iterations() const { return last_iterations_; }
     [[nodiscard]] const TrainParams &params() const { return params_; }
     /// Rider g-forces at the lead car's heartline for the current `(s, v, a)` (see rider.hpp).
+    /// @throws std::invalid_argument if `params().gravity` is 0 (the constructor allows it).
     [[nodiscard]] RiderG rider_g() const;
 
   private:
