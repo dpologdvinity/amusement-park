@@ -33,8 +33,9 @@ void validate_zone(const Zone &zone, double track_length) {
     if (!non_negative(zone.max_force)) {
         reject("max_force must be finite and non-negative");
     }
-    if (!non_negative(zone.gain)) {
-        reject("gain must be finite and non-negative");
+    if (!non_negative(zone.gain) || zone.gain > kMaxZoneGain) {
+        reject("gain must be finite, non-negative and at most " +
+               std::to_string(static_cast<int>(kMaxZoneGain)) + " 1/s");
     }
 }
 

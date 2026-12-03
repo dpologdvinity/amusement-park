@@ -205,3 +205,18 @@ TEST_CASE("sim_gravity: constructor rejects invalid zones") {
     past_end.s_end = track.length() + 5.0;
     CHECK_THROWS_AS(Simulator(track, TrainParams{}, {past_end}, 0.0), std::invalid_argument);
 }
+
+TEST_CASE("sim_gravity: constructor rejects a zone gain that would destabilise RK4") {
+    const Track track = flat_circle(30.0);
+    Zone zone{.kind = ZoneKind::TireDrive,
+              .s_begin = 10.0,
+              .s_end = 20.0,
+              .target_speed = 4.0,
+              .max_force = 1e12,
+              .gain = 3000.0};
+    CHECK_THROWS_AS(Simulator(track, TrainParams{}, {zone}, 0.0), std::invalid_argument);
+    zone.gain = std::nextafter(kMaxZoneGain, 1e9);
+    CHECK_THROWS_AS(Simulator(track, TrainParams{}, {zone}, 0.0), std::invalid_argument);
+    zone.gain = kMaxZoneGain;
+    CHECK_NOTHROW(Simulator(track, TrainParams{}, {zone}, 0.0));
+}

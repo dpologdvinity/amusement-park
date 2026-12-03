@@ -10,6 +10,14 @@
 
 namespace coaster {
 
+/// Largest accepted zone `gain` (1/s). Near a zone's target speed the force acts as a linear
+/// damper on `v` with rate `≈ gain · total_mass / M(s)`, and `M(s) ≈ total_mass` (the heartline is
+/// arc-length parameterized, so `|p'| ≈ 1`). Explicit RK4 is stable on `v' = −λv` only for
+/// `λ·dt < 2.785`, i.e. `gain < 2785` at `dt = 1e-3`. The plan's largest gain is 20; 100 leaves a
+/// 27x margin for `|p'|` well below 1 in tight valleys, and keeps untrusted baked zones from
+/// blowing up the integrator.
+inline constexpr double kMaxZoneGain = 100.0;
+
 /// Kind of force element acting on the train inside a zone. Values are part of the baked format.
 enum class ZoneKind : std::uint8_t { TireDrive = 1, Chain = 2, Brake = 3, Station = 4 };
 
@@ -45,7 +53,7 @@ struct Marker {
 
 /// Check a zone against a track of length @p track_length. Bounds must be finite and inside
 /// [0, track_length]; their order isn't constrained here. `target_speed` must be finite, and
-/// `max_force` and `gain` finite and non-negative.
+/// `max_force` and `gain` finite and non-negative, and `gain` at most `kMaxZoneGain`.
 /// @throws std::invalid_argument naming the first bad field.
 void validate_zone(const Zone &zone, double track_length);
 
