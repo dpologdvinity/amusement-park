@@ -16,6 +16,12 @@
 
 namespace coaster::trackgen {
 
+/// The two input texts, bundled so they can't be passed in the wrong order.
+struct TrackSources {
+    std::string_view osm_geojson;  ///< OSM export (`docs/research/osm-track.geojson` contents).
+    std::string_view profile_json; ///< Ride profile (`data/ride-of-steel/profile.json` contents).
+};
+
 /// Everything the pipeline produced; the profile and banking are kept for reports.
 struct BuiltTrack {
     coaster::BakedTrack baked;
@@ -23,11 +29,9 @@ struct BuiltTrack {
     BankingResult banking;
 };
 
-/// Build the track from @p geojson and @p profile_json text.
+/// Build the track from the texts in @p sources.
 /// @throws std::runtime_error on malformed input or a failed fit/bake/solve; other standard
 ///         exceptions (e.g. std::invalid_argument) from the stages propagate unchanged.
-// NOLINTNEXTLINE(bugprone-easily-swappable-parameters): signature fixed by the pipeline contract.
-BuiltTrack build_track_from_text(std::string_view geojson, std::string_view profile_json,
-                                 const BankingOptions &opts = {});
+BuiltTrack build_track_from_text(const TrackSources &sources, const BankingOptions &opts = {});
 
 } // namespace coaster::trackgen

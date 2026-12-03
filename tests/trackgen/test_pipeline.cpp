@@ -4,6 +4,7 @@
  *        of the right length with the profile's zones and markers, and malformed text throws
  *        `std::runtime_error`.
  */
+#include <cmath>
 #include <stdexcept>
 #include <string>
 
@@ -18,8 +19,8 @@ using coaster::test::read_repo_file;
 TEST_CASE("build_track_from_text bakes the Ride of Steel from the repository files") {
     const std::string osm = read_repo_file("docs/research/osm-track.geojson");
     const std::string profile = read_repo_file("data/ride-of-steel/profile.json");
-    const BuiltTrack built = build_track_from_text(osm, profile);
-    CHECK(built.baked.track.length() == doctest::Approx(1640.0).epsilon(50.0 / 1640.0));
+    const BuiltTrack built = build_track_from_text({.osm_geojson = osm, .profile_json = profile});
+    CHECK(std::abs(built.baked.track.length() - 1640.0) <= 50.0);
     CHECK(built.baked.zones.size() == 5);
     CHECK(built.baked.markers.size() == 9);
     CHECK(built.profile.zones.size() == 5);
@@ -30,7 +31,10 @@ TEST_CASE("build_track_from_text bakes the Ride of Steel from the repository fil
 TEST_CASE("build_track_from_text throws runtime_error on malformed text") {
     const std::string osm = read_repo_file("docs/research/osm-track.geojson");
     const std::string profile = read_repo_file("data/ride-of-steel/profile.json");
-    CHECK_THROWS_AS(build_track_from_text("not json", profile), std::runtime_error);
-    CHECK_THROWS_AS(build_track_from_text(osm, "{ nope"), std::runtime_error);
-    CHECK_THROWS_AS(build_track_from_text(osm, "{}"), std::runtime_error);
+    CHECK_THROWS_AS(build_track_from_text({.osm_geojson = "not json", .profile_json = profile}),
+                    std::runtime_error);
+    CHECK_THROWS_AS(build_track_from_text({.osm_geojson = osm, .profile_json = "{ nope"}),
+                    std::runtime_error);
+    CHECK_THROWS_AS(build_track_from_text({.osm_geojson = osm, .profile_json = "{}"}),
+                    std::runtime_error);
 }

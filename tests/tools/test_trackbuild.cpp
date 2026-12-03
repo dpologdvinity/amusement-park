@@ -4,6 +4,7 @@
  *        parse, have the ride's length, and carry the profile's zones and markers.
  */
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <cmath>
 #include <cstdint>
 #include <fstream>
 #include <iterator>
@@ -18,7 +19,7 @@ TEST_CASE("the build-time ride-of-steel.trk parses with the expected contents") 
     const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)),
                                           std::istreambuf_iterator<char>());
     const coaster::BakedTrack baked = coaster::parse_baked(bytes);
-    CHECK(baked.track.length() == doctest::Approx(1640.0).epsilon(50.0 / 1640.0));
+    CHECK(std::abs(baked.track.length() - 1640.0) <= 50.0);
     // Counts of data/ride-of-steel/profile.json.
     CHECK(baked.zones.size() == 5);
     CHECK(baked.markers.size() == 9);

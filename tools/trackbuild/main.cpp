@@ -8,6 +8,7 @@
  */
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
@@ -15,6 +16,7 @@
 #include <iostream>
 #include <numbers>
 #include <ostream>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -72,10 +74,10 @@ void write_atomically(const std::string &path, const std::vector<std::uint8_t> &
 }
 
 /// @throws std::invalid_argument on an unknown flag, a missing value or a missing required flag.
-Args parse_args(int argc, char **argv) {
+Args parse_args(std::span<char *> argv) {
     Args args;
-    for (int i = 1; i < argc; ++i) {
-        const std::string flag = argv[i]; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    for (std::size_t i = 1; i < argv.size(); ++i) {
+        const std::string flag = argv[i];
         if (flag == "--report") {
             args.report = true;
             continue;
@@ -91,16 +93,31 @@ Args parse_args(int argc, char **argv) {
         if (target == nullptr) {
             throw std::invalid_argument("unknown argument " + flag);
         }
-        if (i + 1 >= argc) {
+        if (i + 1 >= argv.size()) {
             throw std::invalid_argument(flag + " needs a value");
         }
-        *target = argv[++i]; // NOLINT(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        *target = argv[++i];
     }
     if (args.osm.empty() || args.profile.empty() || args.out.empty()) {
         throw std::invalid_argument("usage: trackbuild --osm <geojson> --profile <json> --out "
                                     "<file.trk> [--report]");
     }
     return args;
+}
+
+/// Human-readable name of a zone kind.
+const char *zone_name(coaster::ZoneKind kind) {
+    switch (kind) {
+    case coaster::ZoneKind::TireDrive:
+        return "TireDrive";
+    case coaster::ZoneKind::Chain:
+        return "Chain";
+    case coaster::ZoneKind::Brake:
+        return "Brake";
+    case coaster::ZoneKind::Station:
+        return "Station";
+    }
+    return "Unknown";
 }
 
 void print_report(const coaster::trackgen::BuiltTrack &built, std::ostream &out) {
@@ -114,7 +131,7 @@ void print_report(const coaster::trackgen::BuiltTrack &built, std::ostream &out)
         << "banking_iterations " << built.banking.iterations << '\n'
         << "max_bank_deg " << max_bank * 180.0 / std::numbers::pi << '\n';
     for (const auto &zone : built.baked.zones) {
-        out << "zone kind=" << static_cast<int>(zone.kind) << " s_begin=" << zone.s_begin
+        out << "zone kind=" << zone_name(zone.kind) << " s_begin=" << zone.s_begin
             << " s_end=" << zone.s_end << '\n';
     }
     for (const auto &marker : built.baked.markers) {
@@ -126,9 +143,11 @@ void print_report(const coaster::trackgen::BuiltTrack &built, std::ostream &out)
 
 int main(int argc, char **argv) {
     try {
-        const Args args = parse_args(argc, argv);
-        const auto built =
-            coaster::trackgen::build_track_from_text(read_file(args.osm), read_file(args.profile));
+        const Args args = parse_args(std::span<char *>(argv, static_cast<std::size_t>(argc)));
+        const std::string osm_text = read_file(args.osm);
+        const std::string profile_text = read_file(args.profile);
+        const auto built = coaster::trackgen::build_track_from_text(
+            {.osm_geojson = osm_text, .profile_json = profile_text});
         write_atomically(args.out, coaster::serialize_baked(built.baked));
         if (args.report) {
             print_report(built, std::cout);
