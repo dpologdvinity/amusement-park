@@ -36,7 +36,11 @@ arc length `sh`. The curve is stored as a heading spline: θ(sh) is a periodic c
 position is ∫(cos θ, sin θ), so speed is exactly 1, curvature is C1 and position is C3. It is fitted by
 Levenberg–Marquardt with a radius ≥ 12 m cap, smoothing on dκ/dsh, and exact loop closure.
 `find_plan_crossings` finds the plan self-crossings. `load_profile` validates `profile.json`, and
-`Elevation` is a periodic C2 quintic-Hermite z(sh). The rest follows the
+`Elevation` is a periodic C2 quintic-Hermite z(sh). `bake_track` combines them into the 3D heartline
+`Track`: analytic arc-length derivatives, uniform resampling in `s` (adaptive Simpson arc length,
+Newton inversion), a double-reflection rotation-minimizing "up" frame closed by a linear roll that
+removes the loop's closure twist, the user bank as a pure roll on top, an orthonormality check on
+every sample, and zones and markers converted from `sh` to `s` (`bake_sh_to_s`). The rest follows the
 [physics core plan](docs/plans/2026-12-01-physics-core.md).
 
 ## Module boundary rule

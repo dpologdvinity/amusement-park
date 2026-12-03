@@ -100,6 +100,9 @@ class Elevation {
     [[nodiscard]] double dz(double arc) const;
     /// `d²z/dsh²` at @p arc.
     [[nodiscard]] double d2z(double arc) const;
+    /// The knots, sorted by `sh`. Between consecutive knots (and across the wrap) the elevation
+    /// is one quintic, so quadrature can split there.
+    [[nodiscard]] const std::vector<ElevationKnot> &knots() const { return knots_; }
 
   private:
     struct Eval {
