@@ -27,7 +27,11 @@ struct BakedTrack {
     std::vector<Marker> markers;
 };
 
-/// Encode as format v1. @throws std::invalid_argument if a marker name exceeds 65535 bytes or a
+/// Encode as format v1. The serializer writes exactly what it is given and does not validate
+/// zones or markers; all validation happens in `parse_baked`, so a buffer produced here may be
+/// rejected when parsed (tests rely on this to build invalid inputs). Validate with
+/// `validate_zone` / `validate_marker` before serializing if the output must round-trip.
+/// @throws std::invalid_argument if a marker name exceeds 65535 bytes or a
 /// count exceeds the u32 range.
 std::vector<std::uint8_t> serialize_baked(const BakedTrack &baked);
 

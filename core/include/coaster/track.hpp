@@ -16,6 +16,8 @@
 namespace coaster {
 
 /// One stored sample. `s` is its arc length; derivatives are with respect to `s`.
+/// `Track` does not check that `d1` is unit length or that `up` is unit length and perpendicular
+/// to `d1`; that orthonormality validation is planned for the bake step (issue #8).
 struct TrackSample {
     double s;
     Vec3 pos, d1, d2;
@@ -23,6 +25,9 @@ struct TrackSample {
 };
 
 /// Interpolated track state at some `s` (derivatives with respect to `s`).
+/// Between samples the interpolated `d1` and `up` are only approximately unit length, and `up` is
+/// only approximately perpendicular to `d1`: each component is interpolated independently, so
+/// callers that need an orthonormal frame must re-normalize.
 struct TrackPoint {
     Vec3 pos, d1, d2;
     Vec3 up, up_d1, up_d2;
