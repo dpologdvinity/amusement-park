@@ -12,10 +12,16 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same PR supersedes the older run; pushes to master always run to completion.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     name: build (${{ matrix.preset }})
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -26,8 +32,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # LLVM 18 is what scripts/llvm-tool.sh expects; only the release leg runs the static analysis.
       - name: Install toolchain
-        run: sudo apt-get update && sudo apt-get install -y ninja-build clang clang-tidy clang-format cppcheck
+        run: |
+          packages=(ninja-build clang)
+          if [ "$PRESET" = native-release ]; then
+            packages+=(clang-tidy-18 clang-format-18 cppcheck)
+          fi
+          sudo apt-get update && sudo apt-get install -y "${packages[@]}"
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
         with:
           key: ${{ matrix.preset }}
@@ -52,6 +64,7 @@ jobs:
 
   lint:
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
