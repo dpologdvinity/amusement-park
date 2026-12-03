@@ -428,7 +428,10 @@ class Fitter {
         return sum + (smoothing(loop) * quad);
     }
 
-    /// Penalty scale λ/h³ (h = knot spacing in metres) for the unit-spacing Gram matrix.
+    /// Penalty scale λ/h³ (h = knot spacing in metres) for the unit-spacing Gram matrix. Its
+    /// dependence on L (through h) is frozen within each step: the ∂/∂L term is left out of the
+    /// normal equations. L moves by well under 1% during a fit, so this only nudges the
+    /// optimum, and it keeps the smoothing a plain quadratic in the coefficients.
     [[nodiscard]] static double smoothing(const Loop &loop) {
         const double spacing = loop.len * loop.span();
         return kSmoothing / (spacing * spacing * spacing);
@@ -776,6 +779,38 @@ std::vector<std::size_t> far_data(Fitter &fitter, double max_deviation) {
     return far;
 }
 
+/// Distance from @p pos to the closed polyline @p poly.
+double polyline_distance(const Polyline &poly, PlanPoint pos) {
+    const std::size_t size = poly.pts.size();
+    double best = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < size; ++i) {
+        const PlanPoint from = poly.pts[i];
+        const PlanPoint dir = poly.pts[(i + 1) % size] - from;
+        const double frac = std::clamp(dot(pos - from, dir) / dot(dir, dir), 0.0, 1.0);
+        best = std::min(best, norm(pos - (from + (dir * frac))));
+    }
+    return best;
+}
+
+/// Reject a fit that wandered from the map: the data checks only measure OSM → curve, and
+/// relieved data near capped spots could otherwise let the curve detour without bound.
+void check_excursion(const Loop &loop, const Polyline &poly, const PlanFitOptions &opt) {
+    const double limit = opt.max_deviation + opt.min_radius;
+    const auto samples = static_cast<std::size_t>(std::ceil(loop.len));
+    for (std::size_t i = 0; i < samples; ++i) {
+        const double tau = static_cast<double>(i) / static_cast<double>(samples);
+        const double dist = polyline_distance(poly, loop.point(tau));
+        if (dist > limit) {
+            throw std::runtime_error("fit_plan: the curve strays " + std::to_string(dist) +
+                                     " m from the OSM polyline (limit max_deviation + "
+                                     "min_radius = " +
+                                     std::to_string(limit) +
+                                     " m); min_radius is too large "
+                                     "for the mapped layout");
+        }
+    }
+}
+
 } // namespace
 
 // --- PlanCurve -----------------------------------------------------------------------------
@@ -922,6 +957,7 @@ PlanCurve fit_plan(const std::vector<PlanPoint> &osm, const PlanFitOptions &opt)
     }
 
     const Loop &loop = fitter.loop();
+    check_excursion(loop, poly, opt);
     const HeadingSpline spline{
         .coeffs = loop.coef, .turns = loop.turns, .length = loop.len, .start = loop.start};
     // sh = 0 at the foot point of the first OSM point (the lift crest).
@@ -962,7 +998,8 @@ std::optional<std::pair<double, double>> intersect(const Chord &first, const Cho
 }
 
 /// Newton on P(a) = P(b) from the chord estimate, each kept within a sample of its chord.
-Crossing refine(const PlanCurve &curve, Crossing guess, double step) {
+/// Empty if it doesn't converge.
+std::optional<Crossing> refine(const PlanCurve &curve, Crossing guess, double step) {
     const double lo_a = guess.sh_a - step;
     const double hi_a = guess.sh_a + step;
     const double lo_b = guess.sh_b - step;
@@ -979,10 +1016,13 @@ Crossing refine(const PlanCurve &curve, Crossing guess, double step) {
         guess.sh_a = std::clamp(guess.sh_a + (cross(miss, tan_b) / det), lo_a, hi_a);
         guess.sh_b = std::clamp(guess.sh_b - (cross(tan_a, miss) / det), lo_b, hi_b);
     }
+    if (norm(curve.point(guess.sh_a) - curve.point(guess.sh_b)) > 1e-6) {
+        return std::nullopt;
+    }
     const double len = curve.length();
     const double first = wrap(guess.sh_a, len);
     const double second = wrap(guess.sh_b, len);
-    return {std::min(first, second), std::max(first, second)};
+    return Crossing{std::min(first, second), std::max(first, second)};
 }
 
 } // namespace
@@ -1008,7 +1048,16 @@ std::vector<Crossing> find_plan_crossings(const PlanCurve &curve, double sample_
             if (const auto hit = intersect(chords[i], chords[j])) {
                 const Crossing guess{(static_cast<double>(i) + hit->first) * step,
                                      (static_cast<double>(j) + hit->second) * step};
-                out.push_back(refine(curve, guess, step));
+                const auto found = refine(curve, guess, step);
+                // A crossing exactly on a shared chord endpoint can be hit from two chords.
+                const bool known =
+                    found && std::any_of(out.begin(), out.end(), [&](const Crossing &prev) {
+                        return std::abs(prev.sh_a - found->sh_a) < 1e-6 &&
+                               std::abs(prev.sh_b - found->sh_b) < 1e-6;
+                    });
+                if (found && !known) {
+                    out.push_back(*found);
+                }
             }
         }
     }

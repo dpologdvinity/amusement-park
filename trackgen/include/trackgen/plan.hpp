@@ -96,8 +96,11 @@ class PlanCurve {
 /// so the curve can leave the over-tight mapped corner, and any other point still farther than
 /// max_deviation is up-weighted and the fit repeated.
 /// @throws std::invalid_argument on fewer than 4 points, non-finite points or bad options.
-/// @throws std::runtime_error if the fit does not converge or a point away from a radius-capped
-///         spot stays farther than max_deviation.
+/// LM stops when the objective stops improving or after a fixed iteration budget; the result
+/// is then checked rather than the iteration count.
+/// @throws std::runtime_error if the loop closure does not converge, a point away from a
+///         radius-capped spot stays farther than max_deviation, or the curve strays more than
+///         max_deviation + min_radius from the OSM polyline (min_radius too large for the map).
 PlanCurve fit_plan(const std::vector<PlanPoint> &osm, const PlanFitOptions &opt);
 
 /// A plan-view self-crossing: the curve passes the same (x, y) at `sh_a < sh_b`.
@@ -108,7 +111,8 @@ struct Crossing {
 
 /// Every self-crossing of @p curve, sorted by `sh_a`. The curve is sampled every
 /// @p sample_step metres, segment pairs are intersected, and each hit is refined by Newton's
-/// method on `P(sh_a) = P(sh_b)`.
+/// method on `P(sh_a) = P(sh_b)`; unconverged hits are dropped and duplicates (a crossing on a
+/// shared chord endpoint) merged.
 /// @throws std::invalid_argument if @p sample_step is not positive and finite.
 std::vector<Crossing> find_plan_crossings(const PlanCurve &curve, double sample_step = 0.5);
 

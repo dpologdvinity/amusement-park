@@ -102,6 +102,28 @@ TEST_CASE("trackgen profile: Elevation hits every knot and is C2 across knots an
     }
 }
 
+TEST_CASE("trackgen profile: Elevation wraps before the first knot when it is past sh = 0") {
+    const std::vector<ElevationKnot> knots{
+        {.sh = 20.0, .z = 5.0, .slope = 0.1, .z2 = 0.0},
+        {.sh = 60.0, .z = 9.0, .slope = 0.0, .z2 = -0.01},
+        {.sh = 90.0, .z = 4.0, .slope = -0.05, .z2 = 0.002},
+    };
+    const double len = 100.0;
+    const Elevation elev(knots, len);
+    // sh in [0, 20) and [90, 100) lie on the same wrap segment from 90 to 120.
+    CHECK(elev.z(0.0) == doctest::Approx(elev.z(len)));
+    CHECK(elev.z(std::nextafter(len, -kInfinity)) == doctest::Approx(elev.z(0.0)).epsilon(1e-9));
+    CHECK(elev.dz(std::nextafter(len, -kInfinity)) ==
+          doctest::Approx(elev.dz(0.0)).epsilon(1e-9).scale(1.0));
+    CHECK(elev.d2z(std::nextafter(len, -kInfinity)) ==
+          doctest::Approx(elev.d2z(0.0)).epsilon(1e-9).scale(1.0));
+    CHECK(elev.z(std::nextafter(20.0, -kInfinity)) == doctest::Approx(5.0).epsilon(1e-9));
+    CHECK(elev.dz(std::nextafter(20.0, -kInfinity)) ==
+          doctest::Approx(0.1).epsilon(1e-9).scale(1.0));
+    CHECK(elev.z(90.0) == doctest::Approx(4.0));
+    CHECK(elev.z(-95.0) == doctest::Approx(elev.z(5.0)));
+}
+
 TEST_CASE("trackgen profile: Elevation rejects bad knots") {
     const ElevationKnot first{.sh = 0.0, .z = 1.0, .slope = 0.0, .z2 = 0.0};
     const ElevationKnot second{.sh = 10.0, .z = 2.0, .slope = 0.0, .z2 = 0.0};

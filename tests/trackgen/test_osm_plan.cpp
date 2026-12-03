@@ -174,6 +174,42 @@ TEST_CASE("trackgen plan: the Ride of Steel fit starts at the lift crest and fol
     }
 }
 
+TEST_CASE("trackgen plan: the Ride of Steel fit stays near the OSM polyline") {
+    // The other direction from the test above: every curve point is near the mapped track,
+    // within 5 m, or within max_deviation + min_radius = 17 m around the hairpin.
+    const PlanCurve &plan = ride_plan();
+    const auto &osm = ride_osm();
+    const auto arcs = osm_arc_lengths();
+    for (double arc = 0.0; arc < plan.length(); arc += 1.0) {
+        const PlanPoint pos = plan.point(arc);
+        double best = 1e9;
+        double best_osm_sh = 0.0;
+        for (std::size_t i = 0; i < osm.size(); ++i) {
+            const PlanPoint from = osm[i];
+            const PlanPoint to_pt = osm[(i + 1) % osm.size()];
+            const PlanPoint dir{to_pt.x - from.x, to_pt.y - from.y};
+            const double seg2 = (dir.x * dir.x) + (dir.y * dir.y);
+            const double frac = std::clamp(
+                (((pos.x - from.x) * dir.x) + ((pos.y - from.y) * dir.y)) / seg2, 0.0, 1.0);
+            const double dist =
+                std::hypot(pos.x - (from.x + (frac * dir.x)), pos.y - (from.y + (frac * dir.y)));
+            if (dist < best) {
+                best = dist;
+                best_osm_sh = arcs[i] + (frac * std::sqrt(seg2));
+            }
+        }
+        const bool hairpin = best_osm_sh >= 1320.0 - 40.0 && best_osm_sh <= 1337.0 + 40.0;
+        INFO("curve sh " << arc << " nearest OSM sh " << best_osm_sh);
+        CHECK(best <= (hairpin ? 17.0 : 5.0));
+    }
+}
+
+TEST_CASE("trackgen plan: a min_radius the map can't take is rejected, not detoured around") {
+    // The station hairpin legs are ~10 m apart; a 20 m radius would need a long detour.
+    CHECK_THROWS_AS(static_cast<void>(fit_plan(ride_osm(), {.min_radius = 20.0})),
+                    std::runtime_error);
+}
+
 TEST_CASE("trackgen plan: nearest_sh recovers points on the curve") {
     const PlanCurve &plan = ride_plan();
     for (double arc = 3.1; arc < plan.length(); arc += 97.0) {
