@@ -5,7 +5,7 @@ repos:
     hooks:
       - id: clang-format
         name: clang-format
-        entry: clang-format --dry-run --Werror
+        entry: scripts/llvm-tool.sh clang-format --dry-run --Werror
         language: system
         files: '^(core|trackgen|tools|tests)/.*\.(cpp|hpp)$'
       - id: actionlint
@@ -17,7 +17,7 @@ repos:
         name: zizmor
         entry: zizmor --quiet
         language: system
-        files: '^\.github/workflows/'
+        files: '^\.github/.*\.ya?ml$'
       - id: shellcheck
         name: shellcheck
         entry: shellcheck
@@ -25,7 +25,6 @@ repos:
         files: '\.sh$'
       - id: codespell
         name: codespell
-        entry: codespell
+        entry: scripts/spellcheck.sh
         language: system
-        files: '\.(md|cpp|hpp|yml|yaml)$'
-        exclude: '^(third_party|docs/research)/'
+        # No `files` filter: spellcheck.sh picks the same targets as scripts/lint.sh.
