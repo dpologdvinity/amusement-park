@@ -1,3 +1,4 @@
+# Files and directories git must never track: build output, dependencies, raw research media, secrets.
 # Build output
 build/
 dist/
