@@ -15,7 +15,11 @@
 namespace coaster {
 
 namespace {
-constexpr double kSpacingTolerance = 1e-9;
+/// Tolerance on sample positions and loop closure, as a fraction of one sample spacing. It is
+/// relative so it scales with the track (an absolute bound would accept 4 samples a picometre
+/// apart on a wrong length), and far above double rounding in `k * spacing` (about 1e-16 per
+/// unit) yet small enough that eval treats each sample as sitting exactly at `k * spacing`.
+constexpr double kRelativeTolerance = 1e-6;
 constexpr std::size_t kMinSamples = 4;
 
 bool finite(const Vec3 &vec) {
@@ -47,13 +51,15 @@ Track::Track(std::vector<TrackSample> samples, double length)
     if (!(spacing_ > 0.0)) {
         throw std::invalid_argument("Track: sample spacing must be positive");
     }
-    for (std::size_t i = 1; i < samples_.size(); ++i) {
-        if (std::abs((samples_[i].s - samples_[i - 1].s) - spacing_) > kSpacingTolerance) {
+    const double tolerance = kRelativeTolerance * spacing_;
+    // Check each sample against k * spacing directly: checking only successive differences would
+    // let a small per-step error accumulate across thousands of samples.
+    for (std::size_t i = 2; i < samples_.size(); ++i) {
+        if (!(std::abs(samples_[i].s - (static_cast<double>(i) * spacing_)) <= tolerance)) {
             throw std::invalid_argument("Track: sample spacing is not uniform");
         }
     }
-    if (!(std::abs((static_cast<double>(samples_.size()) * spacing_) - length_) <=
-          kSpacingTolerance)) {
+    if (!(std::abs((static_cast<double>(samples_.size()) * spacing_) - length_) <= tolerance)) {
         throw std::invalid_argument("Track: length must equal sample count * spacing");
     }
 }

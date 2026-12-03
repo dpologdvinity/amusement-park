@@ -3,6 +3,8 @@
  * @brief Unit tests for coaster::Vec3 arithmetic and vector operations.
  */
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <limits>
+#include <numbers>
 #include <stdexcept>
 
 #include "coaster/vec3.hpp"
@@ -51,4 +53,21 @@ TEST_CASE("compound assignment += and -=") {
     CHECK(equal(a, {2, 3, 4}));
     a -= Vec3{2, 2, 2};
     CHECK(equal(a, {0, 1, 2}));
+}
+
+TEST_CASE("normalized rejects non-finite components with domain_error") {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double inf = std::numeric_limits<double>::infinity();
+    CHECK_THROWS_AS(normalized({nan, 0, 0}), std::domain_error);
+    CHECK_THROWS_AS(normalized({0, inf, 0}), std::domain_error);
+    CHECK_THROWS_AS(normalized({0, 0, -inf}), std::domain_error);
+}
+
+TEST_CASE("normalized survives squared-length overflow and underflow") {
+    const Vec3 huge = normalized({1e200, 1e200, 0});
+    CHECK(huge.x == doctest::Approx(std::numbers::sqrt2 / 2.0));
+    CHECK(huge.y == doctest::Approx(std::numbers::sqrt2 / 2.0));
+    CHECK(huge.z == 0.0);
+    CHECK(equal(normalized({1e-170, 0, 0}), {1, 0, 0}));
+    CHECK(equal(normalized({0, -1e-300, 0}), {0, -1, 0}));
 }

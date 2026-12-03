@@ -16,6 +16,8 @@
 namespace coaster {
 
 /// One stored sample. `s` is its arc length; derivatives are with respect to `s`.
+/// `Track` does not check that `d1` is unit length or that `up` is unit length and perpendicular
+/// to `d1`; that orthonormality validation is planned for the bake step (issue #8).
 struct TrackSample {
     double s;
     Vec3 pos, d1, d2;
@@ -23,6 +25,9 @@ struct TrackSample {
 };
 
 /// Interpolated track state at some `s` (derivatives with respect to `s`).
+/// Between samples the interpolated `d1` and `up` are only approximately unit length, and `up` is
+/// only approximately perpendicular to `d1`: each component is interpolated independently, so
+/// callers that need an orthonormal frame must re-normalize.
 struct TrackPoint {
     Vec3 pos, d1, d2;
     Vec3 up, up_d1, up_d2;
@@ -35,8 +40,9 @@ class Track {
     /// k*spacing.
     /// @param length Total loop length; must equal `samples.size() * spacing` (closed loop).
     /// @throws std::invalid_argument on fewer than 4 samples, any non-finite length or sample
-    ///         value, non-uniform spacing (> 1e-9),
-    ///         `samples[0].s != 0`, or a length that does not close the loop.
+    ///         value, `samples[0].s != 0`, a non-positive spacing, any sample whose `s` is more
+    ///         than 1e-6 spacings from `k * spacing` (spacing is `samples[1].s`), or a length
+    ///         more than 1e-6 spacings from `samples.size() * spacing`.
     Track(std::vector<TrackSample> samples, double length);
 
     [[nodiscard]] double length() const { return length_; }

@@ -7,6 +7,7 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -61,13 +62,19 @@ constexpr Vec3 cross(const Vec3 &lhs, const Vec3 &rhs) {
 inline double norm(const Vec3 &vec) { return std::sqrt(dot(vec, vec)); }
 
 /// Unit vector in the direction of @p vec.
-/// @throws std::domain_error if @p vec has zero length.
+/// Components are first divided by the largest magnitude so squaring them can neither overflow
+/// nor underflow, which keeps very large and very small vectors normalizable.
+/// @throws std::domain_error if @p vec has a non-finite component or zero length.
 inline Vec3 normalized(const Vec3 &vec) {
-    const double len = norm(vec);
-    if (len == 0.0) {
+    if (!std::isfinite(vec.x) || !std::isfinite(vec.y) || !std::isfinite(vec.z)) {
+        throw std::domain_error("normalized: non-finite vector");
+    }
+    const double big = std::max({std::abs(vec.x), std::abs(vec.y), std::abs(vec.z)});
+    if (big == 0.0) {
         throw std::domain_error("normalized: zero-length vector");
     }
-    return vec / len;
+    const Vec3 scaled = vec / big;
+    return scaled / norm(scaled);
 }
 
 } // namespace coaster
