@@ -78,6 +78,29 @@ TEST_CASE("sim_gravity: negative or non-finite physical parameters are rejected"
     rejects([](TrainParams &prm) { prm.com_offset = std::numeric_limits<double>::quiet_NaN(); });
 }
 
+TEST_CASE("sim_gravity: car and rider masses must be finite and sensible") {
+    const Track track = flat_circle(30.0);
+    const double inf = std::numeric_limits<double>::infinity();
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const auto rejects = [&](auto mutate) {
+        TrainParams params;
+        mutate(params);
+        CHECK_THROWS_AS(Simulator(track, params, {}, 0.0), std::invalid_argument);
+    };
+    rejects([&](TrainParams &prm) { prm.car_mass_empty = inf; });
+    rejects([&](TrainParams &prm) { prm.car_mass_empty = nan; });
+    rejects([](TrainParams &prm) { prm.car_mass_empty = 0.0; });
+    rejects([&](TrainParams &prm) { prm.rider_mass = inf; });
+    rejects([&](TrainParams &prm) { prm.rider_mass = nan; });
+    rejects([](TrainParams &prm) { prm.rider_mass = -75.0; });
+    rejects([](TrainParams &prm) { prm.riders_per_car = -3; }); // car_mass() = 625 > 0
+    rejects([](TrainParams &prm) { prm.rider_mass = 1e308; }); // finite, but the car mass overflows
+    TrainParams empty_riders;
+    empty_riders.riders_per_car = 0;
+    empty_riders.rider_mass = 0.0;
+    CHECK_NOTHROW(Simulator(track, empty_riders, {}, 0.0));
+}
+
 TEST_CASE("sim_gravity: elapsed time is an exact multiple of the step") {
     const Track track = straight(1000.0);
     Simulator sim = conservative_sim(track, TrainParams{}, 50.0, 0.0);

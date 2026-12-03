@@ -72,8 +72,15 @@ Simulator::Simulator(const Track &track, TrainParams params, std::vector<Zone> z
     if (params_.cars < 1) {
         throw std::invalid_argument("Simulator: need at least one car");
     }
-    if (!(params_.car_mass() > 0.0)) {
-        throw std::invalid_argument("Simulator: car mass must be positive");
+    if (!std::isfinite(params_.car_mass_empty) || !(params_.car_mass_empty > 0.0)) {
+        throw std::invalid_argument("Simulator: car_mass_empty must be finite and positive");
+    }
+    if (!non_negative(params_.rider_mass) || params_.riders_per_car < 0) {
+        throw std::invalid_argument(
+            "Simulator: rider_mass must be finite and non-negative, riders_per_car non-negative");
+    }
+    if (!std::isfinite(params_.total_mass())) {
+        throw std::invalid_argument("Simulator: train mass overflows");
     }
     if (!non_negative(params_.car_pitch)) {
         throw std::invalid_argument("Simulator: car pitch must be non-negative");

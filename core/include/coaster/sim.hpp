@@ -57,10 +57,11 @@ class Simulator {
     static constexpr double kStillTime = 1.0;
 
     /// Place the train at rest with its lead car at `wrap(start_s)`.
-    /// @throws std::invalid_argument if @p start_s isn't finite, there are no cars, the car mass
-    ///         isn't positive, the pitch, `mu_r`, `cda`, `air_density` or `gravity` is negative
-    ///         or non-finite, `com_offset` isn't finite, the train is as long as the track, or a
-    ///         zone fails `validate_zone`.
+    /// @throws std::invalid_argument if @p start_s isn't finite, there are no cars,
+    ///         `car_mass_empty` isn't finite and positive, `rider_mass` isn't finite and
+    ///         non-negative, `riders_per_car` is negative, the train mass overflows, the pitch,
+    ///         `mu_r`, `cda`, `air_density` or `gravity` is negative or non-finite, `com_offset`
+    ///         isn't finite, the train is as long as the track, or a zone fails `validate_zone`.
     Simulator(const Track &track, TrainParams params, std::vector<Zone> zones, double start_s);
 
     /// Enable or disable friction, drag and zones; `a` is recomputed for the current state.
