@@ -51,6 +51,14 @@ jobs:
         run: cmake --build --preset "$PRESET"
       - name: Test
         run: ctest --preset "$PRESET" --output-on-failure
+      # The physics invariants gate through ctest (tools_tests); this prints the full scorecard.
+      # Calibration targets stay soft (no --gates) until the first calibration pass is accepted.
+      - name: Calibration scorecard
+        if: matrix.preset == 'native-release'
+        run: >-
+          build/native-release/tools/calibrate/calibrate
+          --trk build/native-release/ride-of-steel.trk
+          --profile data/ride-of-steel/profile.json
       - name: Static analysis (clang-format, cppcheck, clang-tidy)
         if: matrix.preset == 'native-release'
         run: scripts/lint.sh cpp

@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Trackgen: physics-derived banking (`solve_banking`): zero-lateral bank from simulated speeds,
   negative-g fill, smoothing, roll-rate clamp and authored overrides, iterated to convergence.
 - Data: initial Ride of Steel `profile.json` (elevation knots, zones, markers, train).
+- Tools: `calibrate` CLI and scorecard: rides the baked track from the station and scores it
+  against the spec's section 8 criteria. The physics invariants (energy drift, vertical g,
+  sustained lateral g, g step, completion) gate CI through `tools_tests`, and a stall on an
+  unclearable hill is reported instead of running to the time cap.
 
 ### Changed
 

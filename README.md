@@ -44,4 +44,20 @@ build/native-debug/tools/trackbuild/trackbuild \
 `--report` prints the length, sample count, banking grid size, banking iterations, max bank and every zone and
 marker with its `s`. Exit code 2 means a usage, I/O or validation error.
 
+## Score a ride
+
+`calibrate` rides the baked track once from the station and prints the spec's section 8 scorecard
+(`id | hard | result | detail`) and the marker timeline (measured vs target time after the lift
+crest):
+
+```sh
+build/native-release/tools/calibrate/calibrate \
+  --trk build/native-release/ride-of-steel.trk --profile data/ride-of-steel/profile.json
+```
+
+The physics invariants (C1 energy drift, C7 vertical g, C8 sustained lateral g, C9 g step, C10
+completion) are always hard; `--gates` also makes the calibration targets (C2–C5) hard. Exit code
+1 means a hard check failed, 2 a usage, I/O or validation error. The same invariants run as
+`tools_tests` in `ctest`, and CI prints the scorecard.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
