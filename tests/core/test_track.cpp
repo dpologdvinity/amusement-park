@@ -181,6 +181,22 @@ TEST_CASE("track: constructor rejects non-uniform spacing") {
     CHECK_THROWS_AS(Track(samples, 8.0), std::invalid_argument);
 }
 
+TEST_CASE("track: constructor rejects spacing drift that accumulates over many samples") {
+    // Each step is only 0.9e-9 off, but the last sample ends up 1.8e-5 from k * spacing.
+    const std::size_t count = 20000;
+    std::vector<TrackSample> samples = line_samples(count, 0.25);
+    for (std::size_t i = 2; i < count; ++i) {
+        samples[i].s += 0.9e-9 * static_cast<double>(i - 1);
+    }
+    CHECK_THROWS_AS(Track(samples, 0.25 * static_cast<double>(count)), std::invalid_argument);
+}
+
+TEST_CASE("track: constructor rejects a length that is wrong relative to a tiny spacing") {
+    // The loop is 4e-12 long, so a 5e-10 length is off by over 100 sample spacings.
+    CHECK_THROWS_AS(Track(line_samples(4, 1e-12), 5e-10), std::invalid_argument);
+    CHECK_NOTHROW(Track(line_samples(4, 1e-12), 4e-12));
+}
+
 TEST_CASE("track: constructor rejects samples[0].s != 0") {
     std::vector<TrackSample> samples = line_samples(8, 1.0);
     for (TrackSample &smp : samples) {

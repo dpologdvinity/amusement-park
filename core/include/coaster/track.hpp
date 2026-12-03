@@ -35,8 +35,9 @@ class Track {
     /// k*spacing.
     /// @param length Total loop length; must equal `samples.size() * spacing` (closed loop).
     /// @throws std::invalid_argument on fewer than 4 samples, any non-finite length or sample
-    ///         value, non-uniform spacing (> 1e-9),
-    ///         `samples[0].s != 0`, or a length that does not close the loop.
+    ///         value, `samples[0].s != 0`, a non-positive spacing, any sample whose `s` is more
+    ///         than 1e-6 spacings from `k * spacing` (spacing is `samples[1].s`), or a length
+    ///         more than 1e-6 spacings from `samples.size() * spacing`.
     Track(std::vector<TrackSample> samples, double length);
 
     [[nodiscard]] double length() const { return length_; }
