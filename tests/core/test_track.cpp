@@ -117,7 +117,8 @@ TEST_CASE("track: eval reproduces a quintic polynomial exactly inside a segment"
                           .up_d1 = {0, d1, 0},
                           .up_d2 = {0, d2, 0}};
     };
-    const Track track = make_track(poly, 10.0, 1.0);
+    // Non-unit spacing, so the len and len^2 scaling of the end derivatives is exercised.
+    const Track track = make_track(poly, 10.5, 0.7);
     for (const double arc : {0.0, 0.25, 1.5, 4.9, 8.75}) {
         const TrackPoint got = track.eval(arc);
         const TrackPoint want = poly(arc);
