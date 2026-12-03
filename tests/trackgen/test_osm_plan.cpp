@@ -19,6 +19,7 @@
 #include "trackgen/plan.hpp"
 
 using namespace coaster::trackgen;
+using coaster::test::in_plan_override;
 using coaster::test::osm_arc_lengths;
 using coaster::test::ride_osm;
 using coaster::test::ride_plan;
@@ -122,6 +123,71 @@ TEST_CASE("trackgen plan: fits a polygon with a circle of the same radius") {
     CHECK(dist(plan.point(0.0), {50.0, 0.0}) < 0.05);
 }
 
+TEST_CASE("trackgen plan: apply_plan_overrides offsets a range smoothly and leaves the rest") {
+    // Counter-clockwise polygon of radius 100 m: the left normal points at the centre, so a
+    // positive offset_m_left pulls points inward. Vertices are ~8.7 m apart.
+    const auto base = polygon(72, 100.0);
+    CHECK(apply_plan_overrides(base, {}).size() == base.size());
+    const PlanOverride over{.osm_s_begin = 100.0, .osm_s_end = 300.0, .offset_m_left = 4.0};
+    const auto moved = apply_plan_overrides(base, {over});
+    // The range is densified so the offset follows the cosine ramps between sparse nodes.
+    CHECK(moved.size() > base.size());
+    double arc = 0.0;
+    std::size_t kept = 0;
+    for (std::size_t i = 0; i < moved.size(); ++i) {
+        const PlanPoint here = moved[i];
+        const double radius = std::hypot(here.x, here.y);
+        if (i > 0) {
+            // Arc along the moved polyline only approximates the OSM arc inside the range,
+            // but it is exact before it, which is all the classification below needs.
+            arc += dist(moved[i - 1], here);
+        }
+        if (arc < 99.0) {
+            // Untouched before the range: the original vertices, bit for bit.
+            CHECK(here.x == base[kept].x);
+            CHECK(here.y == base[kept].y);
+            ++kept;
+        }
+        CHECK(radius <= 100.0 + 1e-9);
+        CHECK(radius >= 96.0 - 0.1); // chord points sit up to ~0.1 m inside the circle
+        if (i > 0) {
+            CHECK(dist(moved[i - 1], here) <= 8.8);
+        }
+    }
+    // Plateau (middle half of the range): every point is 4 m inside the original polyline.
+    // The polygon's chords sit at most 100·(1 − cos 2.5°) ≈ 0.1 m inside the circle.
+    int plateau = 0;
+    for (const PlanPoint &pt : moved) {
+        const double ang = std::atan2(pt.y, pt.x);
+        const double approx_arc = (ang < 0.0 ? ang + (2.0 * std::numbers::pi) : ang) * 100.0;
+        if (approx_arc > 155.0 && approx_arc < 245.0) {
+            ++plateau;
+            CHECK(std::hypot(pt.x, pt.y) == doctest::Approx(96.0).epsilon(0.0015));
+        }
+        if (approx_arc > 310.0 || approx_arc < 90.0) {
+            CHECK(std::hypot(pt.x, pt.y) >= 99.8);
+        }
+    }
+    CHECK(plateau >= 18); // densified to <= 5 m: ~90 m of plateau
+    // A range past the end of the loop is rejected.
+    CHECK_THROWS_AS(static_cast<void>(apply_plan_overrides(
+                        base, {{.osm_s_begin = 600.0, .osm_s_end = 700.0, .offset_m_left = 1.0}})),
+                    std::invalid_argument);
+}
+
+TEST_CASE("trackgen plan: fit_plan follows the overridden points") {
+    const auto base = polygon(72, 100.0);
+    const PlanOverride over{.osm_s_begin = 100.0, .osm_s_end = 300.0, .offset_m_left = -4.0};
+    const PlanCurve plan = fit_plan(apply_plan_overrides(base, {over}), {});
+    // Middle of the range bulges 4 m outward; the opposite side keeps the original radius.
+    const PlanPoint mid{100.0 * std::cos(2.0), 100.0 * std::sin(2.0)};
+    const PlanPoint far{100.0 * std::cos(5.0), 100.0 * std::sin(5.0)};
+    CHECK(std::hypot(plan.point(plan.nearest_sh(mid)).x, plan.point(plan.nearest_sh(mid)).y) ==
+          doctest::Approx(104.0).epsilon(0.005));
+    CHECK(std::hypot(plan.point(plan.nearest_sh(far)).x, plan.point(plan.nearest_sh(far)).y) ==
+          doctest::Approx(100.0).epsilon(0.005));
+}
+
 TEST_CASE("trackgen plan: rejects degenerate input and bad options") {
     CHECK_THROWS_AS(fit_plan(polygon(3, 50.0), {}), std::invalid_argument);
     CHECK_THROWS_AS(fit_plan(polygon(36, 50.0), {.min_radius = 0.0}), std::invalid_argument);
@@ -181,11 +247,12 @@ TEST_CASE("trackgen plan: the Ride of Steel fit starts at the lift crest and fol
     CHECK(plan.nearest_sh({0.0, 0.0}) == doctest::Approx(0.0).epsilon(1e-6));
 
     // Every OSM point is within 5 m, except within 40 m of the station hairpin (OSM sh ≈
-    // 1320–1337), where the mapped ~5 m radius is replaced by one of at least 12 m.
+    // 1320–1337), where the mapped ~5 m radius is replaced by one of at least 12 m, and inside
+    // the profile's plan_overrides ranges (deviations listed in the calibration report).
     const auto &osm = ride_osm();
     const auto arcs = osm_arc_lengths();
     for (std::size_t i = 0; i < osm.size(); ++i) {
-        if (arcs[i] >= 1320.0 - 40.0 && arcs[i] <= 1337.0 + 40.0) {
+        if ((arcs[i] >= 1320.0 - 40.0 && arcs[i] <= 1337.0 + 40.0) || in_plan_override(arcs[i])) {
             continue;
         }
         const double dev = dist(plan.point(plan.nearest_sh(osm[i])), osm[i]);
@@ -196,7 +263,8 @@ TEST_CASE("trackgen plan: the Ride of Steel fit starts at the lift crest and fol
 
 TEST_CASE("trackgen plan: the Ride of Steel fit stays near the OSM polyline") {
     // The other direction from the test above: every curve point is near the mapped track,
-    // within 5 m, or within max_deviation + min_radius = 17 m around the hairpin.
+    // within 5 m, or within max_deviation + min_radius = 17 m around the hairpin. Curve points
+    // whose nearest OSM point lies in a plan_overrides range are exempt.
     const PlanCurve &plan = ride_plan();
     const auto &osm = ride_osm();
     const auto arcs = osm_arc_lengths();
@@ -219,6 +287,9 @@ TEST_CASE("trackgen plan: the Ride of Steel fit stays near the OSM polyline") {
             }
         }
         const bool hairpin = best_osm_sh >= 1320.0 - 40.0 && best_osm_sh <= 1337.0 + 40.0;
+        if (in_plan_override(best_osm_sh)) {
+            continue;
+        }
         INFO("curve sh " << arc << " nearest OSM sh " << best_osm_sh);
         CHECK(best <= (hairpin ? 17.0 : 5.0));
     }

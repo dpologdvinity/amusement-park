@@ -1126,4 +1126,125 @@ std::vector<Crossing> find_plan_crossings(const PlanCurve &curve, double sample_
     return out;
 }
 
+// --- Plan overrides --------------------------------------------------------------------------
+
+namespace {
+
+constexpr double kOverrideStep = 5.0; ///< Largest point spacing inside an override range (m).
+
+/// Cosine-ramped plateau weight of @p over at polyline arc @p arc (see apply_plan_overrides).
+double override_weight(const PlanOverride &over, double arc) {
+    if (arc <= over.osm_s_begin || arc >= over.osm_s_end) {
+        return 0.0;
+    }
+    const double ramp = 0.25 * (over.osm_s_end - over.osm_s_begin);
+    const double edge = std::min(arc - over.osm_s_begin, over.osm_s_end - arc);
+    if (edge >= ramp) {
+        return 1.0;
+    }
+    return 0.5 * (1.0 - std::cos(std::numbers::pi * edge / ramp));
+}
+
+/// Sum of every override's `offset_m_left · w(arc)`; the ranges don't overlap.
+double override_offset(const std::vector<PlanOverride> &overrides, double arc) {
+    double sum = 0.0;
+    for (const PlanOverride &over : overrides) {
+        sum += over.offset_m_left * override_weight(over, arc);
+    }
+    return sum;
+}
+
+void check_overrides(const std::vector<PlanOverride> &overrides, double loop_length) {
+    double previous_end = 0.0;
+    for (std::size_t i = 0; i < overrides.size(); ++i) {
+        const PlanOverride &over = overrides[i];
+        const std::string name = "apply_plan_overrides: override " + std::to_string(i);
+        if (!std::isfinite(over.osm_s_begin) || !std::isfinite(over.osm_s_end) ||
+            !std::isfinite(over.offset_m_left)) {
+            throw std::invalid_argument(name + " has a non-finite value");
+        }
+        if (over.osm_s_begin < previous_end || over.osm_s_begin >= over.osm_s_end) {
+            throw std::invalid_argument(name + " must start at or after 0 and the previous "
+                                               "range's end, and before its own end");
+        }
+        if (over.osm_s_end > loop_length) {
+            throw std::invalid_argument(name + " ends past the OSM loop length " +
+                                        std::to_string(loop_length));
+        }
+        if (std::abs(over.offset_m_left) > kMaxPlanOverrideOffset) {
+            throw std::invalid_argument(name + " offset exceeds kMaxPlanOverrideOffset");
+        }
+        previous_end = over.osm_s_end;
+    }
+}
+
+/// Unit left normal of the direction @p from -> @p to.
+PlanPoint left_normal(PlanPoint from, PlanPoint to) {
+    const double dx = to.x - from.x;
+    const double dy = to.y - from.y;
+    const double len = std::hypot(dx, dy);
+    return {-dy / len, dx / len};
+}
+
+} // namespace
+
+std::vector<PlanPoint> apply_plan_overrides(const std::vector<PlanPoint> &osm,
+                                            const std::vector<PlanOverride> &overrides) {
+    const std::size_t count = osm.size();
+    if (count < 3) {
+        throw std::invalid_argument("apply_plan_overrides: needs at least 3 points");
+    }
+    if (overrides.empty()) {
+        return osm;
+    }
+    // Arc length of every vertex along the closed polyline, and the loop length.
+    std::vector<double> arcs(count + 1, 0.0);
+    for (std::size_t i = 0; i < count; ++i) {
+        const PlanPoint next = osm[(i + 1) % count];
+        arcs[i + 1] = arcs[i] + std::hypot(next.x - osm[i].x, next.y - osm[i].y);
+    }
+    check_overrides(overrides, arcs[count]);
+
+    std::vector<PlanPoint> out;
+    out.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const PlanPoint here = osm[i];
+        const PlanPoint next = osm[(i + 1) % count];
+        const PlanPoint prev = osm[(i + count - 1) % count];
+        const PlanPoint seg_normal = left_normal(here, next);
+        // Vertex normal: bisector of the incoming and outgoing segment normals.
+        const PlanPoint in_normal = left_normal(prev, here);
+        PlanPoint vertex_normal{in_normal.x + seg_normal.x, in_normal.y + seg_normal.y};
+        const double vlen = std::hypot(vertex_normal.x, vertex_normal.y);
+        vertex_normal =
+            vlen > 1e-9 ? PlanPoint{vertex_normal.x / vlen, vertex_normal.y / vlen} : seg_normal;
+        const double shift = override_offset(overrides, arcs[i]);
+        out.push_back({here.x + (shift * vertex_normal.x), here.y + (shift * vertex_normal.y)});
+
+        // Densify the part of segment (i, i + 1) that lies inside an override range.
+        const double seg_begin = arcs[i];
+        const double seg_end = arcs[i + 1];
+        for (const PlanOverride &over : overrides) {
+            const double lo = std::max(seg_begin, over.osm_s_begin);
+            const double hi = std::min(seg_end, over.osm_s_end);
+            if (hi <= lo) {
+                continue;
+            }
+            const auto pieces = static_cast<std::size_t>(std::ceil((hi - lo) / kOverrideStep));
+            for (std::size_t k = 0; k <= pieces; ++k) {
+                const double arc =
+                    lo + ((hi - lo) * static_cast<double>(k) / static_cast<double>(pieces));
+                if (arc - seg_begin < 1e-6 || seg_end - arc < 1e-6) {
+                    continue; // the vertices themselves are emitted above
+                }
+                const double frac = (arc - seg_begin) / (seg_end - seg_begin);
+                const double off = override_offset(overrides, arc);
+                out.push_back({here.x + (frac * (next.x - here.x)) + (off * seg_normal.x),
+                               here.y + (frac * (next.y - here.y)) + (off * seg_normal.y)});
+            }
+        }
+    }
+    return out;
+}
+
 } // namespace coaster::trackgen

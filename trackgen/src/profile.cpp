@@ -293,25 +293,65 @@ TrainParams parse_train(const json &doc) {
     train_number(obj, "gravity", out.gravity, 9.7, 9.9);
     return out;
 }
+std::vector<PlanOverride> parse_plan_overrides(const json &doc) {
+    const json &arr = array_of(doc, "plan_overrides");
+    std::vector<PlanOverride> out;
+    for (std::size_t i = 0; i < arr.size(); ++i) {
+        const std::string path = index_path("plan_overrides", i);
+        const json &obj = arr[i];
+        only_keys(obj, {"osm_s_begin", "osm_s_end", "offset_m_left"}, path);
+        const PlanOverride over{.osm_s_begin = member(obj, "osm_s_begin", path),
+                                .osm_s_end = member(obj, "osm_s_end", path),
+                                .offset_m_left = member(obj, "offset_m_left", path)};
+        if (over.osm_s_begin < 0.0) {
+            reject(path + ".osm_s_begin", "must not be negative");
+        }
+        if (over.osm_s_begin >= over.osm_s_end) {
+            reject(path + ".osm_s_begin", "must be less than osm_s_end");
+        }
+        if (!out.empty() && over.osm_s_begin < out.back().osm_s_end) {
+            reject(path + ".osm_s_begin", "must not be before the previous override's osm_s_end");
+        }
+        if (std::abs(over.offset_m_left) > kMaxPlanOverrideOffset) {
+            reject(path + ".offset_m_left", "must be inside [-" +
+                                                std::to_string(kMaxPlanOverrideOffset) + ", " +
+                                                std::to_string(kMaxPlanOverrideOffset) + "] m");
+        }
+        out.push_back(over);
+    }
+    return out;
+}
+
+json parse_document(std::string_view json_text) {
+    try {
+        return json::parse(json_text);
+    } catch (const json::exception &err) { // syntax errors and out-of-range numbers
+        throw std::runtime_error(std::string("profile: invalid JSON: ") + err.what());
+    }
+}
 
 } // namespace
+
+std::vector<PlanOverride> load_plan_overrides(std::string_view json_text) {
+    const json doc = parse_document(json_text);
+    if (!doc.is_object()) {
+        reject("", "must be an object");
+    }
+    return parse_plan_overrides(doc);
+}
 
 Profile load_profile(std::string_view json_text, double plan_length) {
     if (!(plan_length > 0.0) || !std::isfinite(plan_length)) {
         throw std::runtime_error("profile: plan_length must be positive and finite");
     }
-    json doc;
-    try {
-        doc = json::parse(json_text);
-    } catch (const json::exception &err) { // syntax errors and out-of-range numbers
-        throw std::runtime_error(std::string("profile: invalid JSON: ") + err.what());
-    }
-    only_keys(doc, {"knots", "zones", "markers", "bank_overrides", "train"}, "");
+    const json doc = parse_document(json_text);
+    only_keys(doc, {"knots", "zones", "markers", "bank_overrides", "plan_overrides", "train"}, "");
     Profile out;
     out.knots = parse_knots(doc, plan_length);
     out.zones = parse_zones(doc, plan_length);
     out.markers = parse_markers(doc, plan_length);
     out.bank_overrides = parse_bank_overrides(doc, plan_length);
+    out.plan_overrides = parse_plan_overrides(doc);
     out.train = parse_train(doc);
     return out;
 }
