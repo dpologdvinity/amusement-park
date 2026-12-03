@@ -1,0 +1,29 @@
+/**
+ * @file fixtures.hpp
+ * @brief Shared inputs for the trackgen tests: repository files and the fitted Ride of Steel
+ *        plan, computed once per test process.
+ */
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include "trackgen/osm.hpp"
+#include "trackgen/plan.hpp"
+
+namespace coaster::test {
+
+/// Contents of @p relative_path under the repository root (REPO_ROOT, set by CMake).
+/// @throws std::runtime_error if the file can't be read.
+std::string read_repo_file(const std::string &relative_path);
+
+/// The OSM loop from `docs/research/osm-track.geojson`.
+const std::vector<trackgen::PlanPoint> &ride_osm();
+
+/// The plan curve fitted to ride_osm() with default options (cached after the first call).
+const trackgen::PlanCurve &ride_plan();
+
+/// Horizontal arc length of every ride_osm() point along the OSM polyline from the lift crest.
+std::vector<double> osm_arc_lengths();
+
+} // namespace coaster::test

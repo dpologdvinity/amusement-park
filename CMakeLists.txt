@@ -11,4 +11,5 @@ add_compile_options(-Wall -Wextra -Wpedantic -Werror -Wconversion -Wshadow)
 
 enable_testing()
 add_subdirectory(core)
+add_subdirectory(trackgen)
 add_subdirectory(tests)

@@ -9,7 +9,8 @@ real rigid-body physics core written in C/C++ rather than scripted animation.
 
 > **Status:** physics core in progress. The track representation, the train dynamics (gravity,
 > friction, drag), the force zones (chain, tire drive, brake, station) and rider g-forces are in
-> place, and track generation is next ([plan](docs/plans/2026-12-01-physics-core.md)). See
+> place. Track generation has started: the OSM plan fit and the elevation profile are done, and
+> baking the 3D track is next ([plan](docs/plans/2026-12-01-physics-core.md)). See
 > [`docs/specs/`](docs/specs/) for the design and [`docs/research/`](docs/research/) for reference
 > data on the real ride.
 
