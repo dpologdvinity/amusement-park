@@ -37,6 +37,8 @@ namespace coaster::trackgen {
 /// arc length, with the user bank @p bank_rad (radians, a function of `s`) rolled on top of the
 /// closed rotation-minimizing frame. Zones (sorted by `s_begin`) and markers are converted from
 /// `sh` to `s` with bake_sh_to_s.
+/// @p bank_rad must be periodic and smooth (C2) across the seam `s = 0 / L`, because the 5-point
+/// stencils for up′ and up″ wrap across it (trackgen::bank_function builds such a bank).
 ///
 /// Every output sample is checked to be orthonormal: `|d1| = 1` within 1e-9, `|up| = 1` within
 /// 1e-6 and `up·d1 = 0` within 1e-6.

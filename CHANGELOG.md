@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Trackgen: OSM plan loading, a G2 heading-spline plan fit (radius ≥ 12 m, exact closure),
   plan self-crossing detection, and the validated `profile.json` loader with a C2 elevation
   interpolant.
+- Trackgen: physics-derived banking (`solve_banking`): zero-lateral bank from simulated speeds,
+  negative-g fill, smoothing, roll-rate clamp and authored overrides, iterated to convergence.
 - Data: initial Ride of Steel `profile.json` (elevation knots, zones, markers, train).
 
 ### Changed
