@@ -294,7 +294,11 @@ RideRun run_ride(const BakedTrack &baked, const TrainParams &train, double max_s
         throw std::invalid_argument("run_ride: the track has no lift_crest marker");
     }
 
-    const double start = baked.track.wrap(0.5 * (station->s_begin + station->s_end));
+    // Midpoint of the station's interval; one that spans the seam (s_begin > s_end) covers
+    // [s_begin, L) and [0, s_end), so its midpoint lies half its length past s_begin.
+    const double length = baked.track.length();
+    const double station_end = station->s_end + (station->s_begin > station->s_end ? length : 0.0);
+    const double start = baked.track.wrap(0.5 * (station->s_begin + station_end));
     Simulator sim(baked.track, train, baked.zones, start);
     sim.dispatch();
     std::optional<RideMeter> meter;
@@ -318,7 +322,7 @@ RideRun run_ride(const BakedTrack &baked, const TrainParams &train, double max_s
     }
 
     RideRun run = meter ? meter->finish() : RideRun{};
-    run.length = baked.track.length();
+    run.length = length;
     run.sim_seconds = sim.state().t;
     run.completed = failure.empty();
     run.failure = std::move(failure);

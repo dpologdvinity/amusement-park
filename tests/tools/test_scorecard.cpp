@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -122,6 +123,23 @@ TEST_CASE("the physics invariants are hard and fail just past their bounds") {
     }
 }
 
+TEST_CASE("the strict bounds fail exactly on the bound: C1 drift < 1e-3, airtime < 0.3 g") {
+    const BakedTrack baked = marker_track();
+    for (const bool gates : {false, true}) {
+        CAPTURE(gates);
+        RideRun run = good_run();
+        run.energy_drift_conservative = 1e-3;
+        const std::vector<Check> checks = score(run, baked, gates);
+        CHECK(find(checks, "C1").hard);
+        CHECK_FALSE(find(checks, "C1").pass);
+        CHECK_FALSE(coaster::calibrate::hard_checks_pass(checks));
+
+        run = good_run();
+        run.crest_min_vertical_g = {{"hill2_crest", 0.3}};
+        CHECK_FALSE(find(score(run, baked, gates), "C7-airtime").pass);
+    }
+}
+
 TEST_CASE("a non-finite energy drift or an incomplete ride fails its hard check") {
     const BakedTrack baked = marker_track();
     RideRun run = good_run();
@@ -204,6 +222,29 @@ TEST_CASE("run_ride rejects a track without a station or a lift_crest marker") {
                                  .gain = 2.0}};
     baked.markers.clear();
     CHECK_THROWS_AS(coaster::calibrate::run_ride(baked, train), std::invalid_argument);
+}
+
+// A Station zone may span the seam (`s_begin > s_end`, covering [s_begin, L) and [0, s_end)); the
+// ride must start at the midpoint of that wrapped interval, inside the station. On a level circle
+// with only the station, the dispatched train is pushed out at 1.5 m/s and coasts past the
+// lift_crest marker 5 m beyond the station exit. Started outside the station (at L/2), nothing
+// would ever push it and it would never reach the marker.
+TEST_CASE("run_ride starts inside a Station zone that spans the seam") {
+    BakedTrack baked{.track = coaster::test::flat_circle(1000.0 / (2.0 * std::numbers::pi)),
+                     .zones = {},
+                     .markers = {}};
+    const double length = baked.track.length();
+    baked.zones = {coaster::Zone{.kind = coaster::ZoneKind::Station,
+                                 .s_begin = length - 50.0,
+                                 .s_end = 50.0,
+                                 .target_speed = 1.5,
+                                 .max_force = 20000.0,
+                                 .gain = 2.0}};
+    baked.markers = {Marker{.name = "lift_crest", .s = 55.0, .target_t_crest = 0.0}};
+    const RideRun run = coaster::calibrate::run_ride(baked, coaster::TrainParams{}, 60.0);
+    CHECK_FALSE(run.completed); // it never gets back round to the station
+    REQUIRE(run.marker_t_crest.size() == 1);
+    CHECK(run.marker_t_crest.front().first == "lift_crest");
 }
 
 // Review Focus 2: a Hill 2 crest at 70 m, above the 64.5 m lift crest, can't be cleared. The ride

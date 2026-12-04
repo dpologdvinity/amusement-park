@@ -65,10 +65,11 @@ struct Check {
     std::string detail;
 };
 
-/// Simulate a ride of @p baked with @p train: lead car at the midpoint of the first Station zone,
-/// dispatched at once, stepped until `stopped_in_station()`. A stall (`v ≤ 0` for more than 0.5 s
-/// with no Chain, TireDrive or Station zone acting) or more than @p max_sim_seconds of simulated
-/// time ends the run with `completed = false`; so does a Simulator exception.
+/// Simulate a ride of @p baked with @p train: lead car at the midpoint of the first Station zone
+/// (of its wrapped interval if it spans the seam), dispatched at once, stepped until
+/// `stopped_in_station()`. A stall (`v ≤ 0` for more than 0.5 s with no Chain, TireDrive or Station
+/// zone acting) or more than @p max_sim_seconds of simulated time ends the run with `completed =
+/// false`; so does a Simulator exception.
 /// @throws std::invalid_argument if @p baked has no Station zone or no `lift_crest` marker, or
 ///         @p max_sim_seconds isn't positive and finite; also anything the Simulator constructor
 ///         throws for bad @p train.
