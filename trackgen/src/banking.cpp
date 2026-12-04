@@ -42,10 +42,12 @@
  * envelope `lo_i = min_j (x_j + r·d(i,j))` is the largest r-Lipschitz function below the bank
  * and the upper envelope `hi_i = max_j (x_j − r·d(i,j))` the smallest above it (d is the cyclic
  * sample distance). Each alone shifts a too-fast transition to one side (under-banking the entry
- * or over-banking the approach); their mean is still r-Lipschitz, centres the transition on the
- * original, and leaves any stretch that already respects the limit unchanged. Where it engages
- * it leaves kinks (roll-acceleration impulses), and the C2 spline handed to bake_track overshoots
- * the slope next to a kink (by about 2% on Ride of Steel). A 1 m Gaussian rounds them; a
+ * or over-banking the approach); their mean is still r-Lipschitz and centres the transition on
+ * the original. A bank that respects the limit everywhere comes through unchanged (then
+ * `lo = hi = x`), but a compliant stretch near a too-fast one is reshaped too: the envelopes
+ * spread each clamped transition over its neighbours, up to about `|jump|/r` metres away. Where
+ * it engages it leaves kinks (roll-acceleration impulses), and the C2 spline handed to bake_track
+ * overshoots the slope next to a kink (by about 2% on Ride of Steel). A 1 m Gaussian rounds them; a
  * normalized non-negative kernel can't enlarge the largest step between samples, so the limit
  * still holds, and the baked track's roll rate then stays within it too.
  *
@@ -277,7 +279,8 @@ std::vector<double> target_bank(const Track &unbanked, const LapRecord &lap, dou
     const std::size_t count = lap.s.size();
     if (count < kMinSamples || lap.v.size() != count || lap.a.size() != count ||
         lap.reached.size() != count) {
-        throw std::invalid_argument("solve_banking: need at least 4 complete lap samples");
+        throw std::invalid_argument("solve_banking: need at least " + std::to_string(kMinSamples) +
+                                    " complete lap samples");
     }
     std::vector<double> raw(count, 0.0);
     std::vector<std::size_t> defined;
@@ -436,7 +439,8 @@ double start_arc(const PlanCurve &plan, const Profile &profile, const BakedTrack
 LapRecord record_first_pass(const BakedTrack &baked, std::size_t samples, const TrainParams &train,
                             double start_s) {
     if (samples < kMinSamples) {
-        throw std::invalid_argument("record_first_pass: need at least 4 samples");
+        throw std::invalid_argument("record_first_pass: need at least " +
+                                    std::to_string(kMinSamples) + " samples");
     }
     const Track &track = baked.track;
     const double length = track.length();
@@ -509,8 +513,8 @@ LapRecord record_first_pass(const BakedTrack &baked, std::size_t samples, const 
 std::function<double(double)> bank_function(const BankingResult &result) {
     const std::size_t count = result.s.size();
     if (count < kMinSamples || result.bank_rad.size() != count) {
-        throw std::invalid_argument(
-            "bank_function: need at least 4 samples and one bank per sample");
+        throw std::invalid_argument("bank_function: need at least " + std::to_string(kMinSamples) +
+                                    " samples and one bank per sample");
     }
     if (!std::isfinite(result.length) || !(result.length > 0.0)) {
         throw std::invalid_argument("bank_function: length must be positive and finite");
