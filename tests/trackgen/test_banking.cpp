@@ -548,10 +548,16 @@ TEST_CASE("trackgen banking: a smoothing width beyond the loop averages over the
 }
 
 TEST_CASE("trackgen banking: a lap that never ends is cut off at 600 simulated seconds") {
-    // No zones on level track: the train never leaves its start, so it can neither pass every
-    // point nor stop in a station.
+    // A chain held at 0 m/s over the whole level loop: the train never leaves its start, so it
+    // can neither pass every point nor stop in a station. A chain is a driving zone, so standing
+    // still on it isn't a stall, and only the time cap ends the lap.
     Profile prof = circle_profile();
-    prof.zones.clear();
+    prof.zones = {{.kind = ZoneKind::Chain,
+                   .sh_begin = 0.0,
+                   .sh_end = circle_plan().length(),
+                   .target_speed = 0.0,
+                   .max_force = 1e6,
+                   .gain = 20.0}};
     prof.train.cars = 1;
     const BakedTrack baked = bake_track(circle_plan(), prof, zero_bank);
     try {
@@ -559,6 +565,40 @@ TEST_CASE("trackgen banking: a lap that never ends is cut off at 600 simulated s
         FAIL("an endless lap was accepted");
     } catch (const std::runtime_error &err) {
         CHECK(std::string(err.what()).find("600") != std::string::npos);
+    }
+}
+
+TEST_CASE("trackgen banking: a hill the train can't clear is reported as a STALL, not a timeout") {
+    // The station pushes a one-car train out at 5 m/s (1.3 m of climb) towards a 9 m hill
+    // halfway round the level circle. It rolls back on the approach; with no Chain, TireDrive or
+    // Station zone acting, v <= 0 for over 0.5 s is the calibrate stall rule, and the banking
+    // lap must stop there and name the place instead of running to the 600 s cap.
+    const double plan_len = circle_plan().length();
+    Profile prof = circle_profile();
+    prof.knots = {{.sh = 0.0, .z = kLevel, .slope = 0.0, .z2 = 0.0},
+                  {.sh = 0.3 * plan_len, .z = kLevel, .slope = 0.0, .z2 = 0.0},
+                  {.sh = 0.5 * plan_len, .z = kLevel + 9.0, .slope = 0.0, .z2 = 0.0},
+                  {.sh = 0.7 * plan_len, .z = kLevel, .slope = 0.0, .z2 = 0.0}};
+    prof.zones = {{.kind = ZoneKind::Station,
+                   .sh_begin = 0.0,
+                   .sh_end = 30.0,
+                   .target_speed = 5.0,
+                   .max_force = 1e6,
+                   .gain = 2.0}};
+    prof.train.cars = 1;
+    try {
+        static_cast<void>(solve_banking(circle_plan(), prof, {}));
+        FAIL("a lap that rolls back from the hill was accepted");
+    } catch (const std::runtime_error &err) {
+        const std::string what = err.what();
+        INFO(what);
+        const std::string tag = "STALL at s=";
+        const auto at = what.find(tag);
+        REQUIRE(at != std::string::npos);
+        // It rolls back on the climb: past the station, short of the crest.
+        const double stall_s = std::stod(what.substr(at + tag.size()));
+        CHECK(stall_s > 30.0);
+        CHECK(stall_s < 0.5 * plan_len);
     }
 }
 

@@ -5,9 +5,9 @@
  * The ride loop steps the Simulator at 1 kHz and keeps a few running measurements:
  *
  *  - Stall detection. A train that can't clear a hill stops, rolls back and oscillates in
- *    the valley, never reaching the station, so the ride would only end at the time cap. Outside
- *    the zones that move or hold the train on purpose (Chain, TireDrive, Station), a healthy ride
- *    always moves forward, so `v ≤ 0` held for more than 0.5 s there means it has stalled.
+ *    the valley, never reaching the station, so the ride would only end at the time cap. The
+ *    rule (`v ≤ 0` for more than 0.5 s with no Chain, TireDrive or Station zone acting) is
+ *    coaster::StallDetector, shared with the banking solver's lap simulation.
  *  - Sustained lateral g. Spec criterion 8 limits *sustained* lateral g, not momentary spikes, so
  *    the lateral g is averaged over the last 0.5 s (a 500-sample ring buffer with a running sum)
  *    and the largest |average| is kept.
@@ -38,12 +38,11 @@
 
 #include "coaster/rider.hpp"
 #include "coaster/sim.hpp"
+#include "coaster/stall.hpp"
 
 namespace coaster::calibrate {
 namespace {
 
-/// Seconds of `v ≤ 0` outside the driving zones that count as a stall.
-constexpr double kStallSeconds = 0.5;
 /// Window of the lateral-g moving average (s).
 constexpr double kLateralWindowSeconds = 0.5;
 /// Half-width (m) of the stretch around a crest marker searched for its airtime.
@@ -68,14 +67,6 @@ constexpr double kChainTol = 2.0;
 constexpr double kMarkerTol = 2.0;
 constexpr double kTargetLength = 1640.0;
 constexpr double kLengthTol = 50.0;
-
-constexpr std::uint8_t kind_bit(ZoneKind kind) {
-    return static_cast<std::uint8_t>(1U << static_cast<unsigned>(kind));
-}
-
-/// Zones that drive or hold the train, where standing still or rolling back is expected.
-constexpr std::uint8_t kDrivingZones =
-    kind_bit(ZoneKind::Chain) | kind_bit(ZoneKind::TireDrive) | kind_bit(ZoneKind::Station);
 
 /// True if wrapped arc length @p arc lies in the zone (seam-spanning when `s_begin > s_end`), as
 /// in the Simulator.
@@ -157,9 +148,7 @@ class RideMeter {
         : length_(baked.track.length()),
           window_(
               static_cast<std::size_t>(std::lround(kLateralWindowSeconds * Simulator::kStepRate))),
-          lateral_ring_(window_, 0.0),
-          stall_limit_(std::lround(kStallSeconds * Simulator::kStepRate)), prev_g_(sim.rider_g()),
-          prev_mask_(sim.active_zone_kinds()) {
+          lateral_ring_(window_, 0.0), prev_g_(sim.rider_g()), prev_mask_(sim.active_zone_kinds()) {
         std::ranges::copy_if(baked.zones, std::back_inserter(chains_),
                              [](const Zone &zone) { return zone.kind == ZoneKind::Chain; });
         run_.length = length_;
@@ -193,9 +182,8 @@ class RideMeter {
         record_g_step(felt, mask);
         record_markers(before, now, felt.vertical);
 
-        // Stall: v ≤ 0 for more than kStallSeconds with no driving zone acting.
-        backward_steps_ = (now.v <= 0.0 && (mask & kDrivingZones) == 0) ? backward_steps_ + 1 : 0;
-        if (backward_steps_ > stall_limit_) {
+        // The shared stall rule (coaster/stall.hpp), also applied by the banking solver's lap.
+        if (stall_.record(sim)) {
             return "STALL at s=" + fixed(now.s, 1);
         }
         return std::nullopt;
@@ -272,8 +260,7 @@ class RideMeter {
     std::vector<double> lateral_ring_;
     double lateral_sum_ = 0.0;
     std::size_t lateral_count_ = 0;
-    long stall_limit_;
-    long backward_steps_ = 0;
+    StallDetector stall_;
     RiderG prev_g_;
     std::uint8_t prev_mask_;
 };

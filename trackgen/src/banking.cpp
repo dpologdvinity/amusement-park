@@ -59,6 +59,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iomanip>
 #include <limits>
 #include <numbers>
 #include <sstream>
@@ -68,6 +69,7 @@
 #include <vector>
 
 #include "coaster/sim.hpp"
+#include "coaster/stall.hpp"
 #include "coaster/track.hpp"
 #include "coaster/vec3.hpp"
 #include "trackgen/bake.hpp"
@@ -478,16 +480,28 @@ LapRecord record_first_pass(const BakedTrack &baked, std::size_t samples, const 
         }
     };
     record(sim.state(), sim.state());
+    StallDetector stall;
     while (done < samples && !sim.stopped_in_station()) {
         if (sim.state().t >= kMaxLapTime) {
-            throw std::runtime_error(
-                "record_first_pass: the lap did not finish within 600 simulated seconds (" +
-                describe("lead car at s", sim.state().s) + ", " + describe("v", sim.state().v) +
-                ")");
+            throw std::runtime_error("record_first_pass: the lap did not finish within " +
+                                     std::to_string(static_cast<int>(kMaxLapTime)) +
+                                     " simulated seconds (" +
+                                     describe("lead car at s", sim.state().s) + ", " +
+                                     describe("v", sim.state().v) + ")");
         }
         const TrainState prev = sim.state();
         sim.step();
         record(prev, sim.state());
+        // The calibrate stall rule: a train rolling back from a hill it can't clear would
+        // otherwise oscillate in the valley until the time cap.
+        if (stall.record(sim)) {
+            std::ostringstream msg;
+            msg << std::fixed << std::setprecision(1)
+                << "record_first_pass: STALL at s=" << sim.state().s
+                << " (the train rolled back after " << sim.state().t
+                << " simulated seconds; a hill is taller than the energy that reaches it)";
+            throw std::runtime_error(msg.str());
+        }
     }
     return out;
 }
