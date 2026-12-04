@@ -52,7 +52,8 @@ jobs:
       - name: Test
         run: ctest --preset "$PRESET" --output-on-failure
       # The physics invariants gate through ctest (tools_tests); this prints the full scorecard.
-      # Calibration targets stay soft (no --gates) until the first calibration pass is accepted.
+      # Calibration targets stay soft (no --gates): after the first calibration pass C2 (top speed)
+      # is still out of range; see the blockers in docs/research/calibration-report.md.
       - name: Calibration scorecard
         if: matrix.preset == 'native-release'
         run: >-
