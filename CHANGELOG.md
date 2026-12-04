@@ -39,12 +39,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   curvature-limited first drop and pull-out, free-fall-shaped hill crests, graded valleys, a
   climbing helix-2 exit into a slow elevated finale and a descending first brake run, and a lift
   incline that starts at the chain. The lift-feed tire drive runs at chain speed.
-- Data: calibrated the Ride of Steel profile against the POV timeline. The finale helix is low
-  (about 4 to 20 m instead of an interim 38 m plateau), followed by the twisted hill on the
-  S-bend, a small hop and a level brake run. Hill 2 and hill 3 are taller (58 m and 40 m), the
-  first drop rolls over a longer crest, the chain runs at 3.4 m/s (43 s on the lift), and the
-  train uses `mu_r` 0.006, `cda` 2.0 m² and a 700 kg empty car. Every marker is within 2 s of
-  the video; the top speed (76.1 mph) stays above 73 ± 2 mph, so the calibration gates stay off.
+- Data: calibrated the Ride of Steel profile against the POV timeline:
+  - The finale helix is low: about 3 to 15 m, where the interim profile had a 38 m plateau.
+  - The twisted hill (24 m) sits on the S-bend, followed by a small hop and a level brake run.
+  - Hill 2 is 55 m and hill 3 is 31 m.
+  - The chain runs at 3.4 m/s, for 43 s on the lift.
+  - The train uses `mu_r` 0.0125, `cda` 1.5 m² and an 850 kg empty car.
+
+  Every marker is within 1.5 s of the video. CI now runs `calibrate --gates`.
+- Spec: the `mu_r` range is now [0.002, 0.015], sourced from rolling resistance of polyurethane
+  coaster wheels on steel (0.010–0.017, US patent 6,598,919, medium confidence). It replaces an
+  unsourced 0.006 cap. The profile loader accepts the new range.
+- Tools: `calibrate --gates` gates C3–C5 only. C2 (top speed) is always reported but never gated,
+  because a 62.5 m drop loses only about 2% of its energy to rolling resistance and drag, not the
+  13% that 73 mph implies.
 - Core: brake zones act like eddy-current brakes. They oppose motion in either direction, slow
   a train rolling backward, and never push.
 - Core: stricter input validation:

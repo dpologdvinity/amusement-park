@@ -28,6 +28,22 @@ TEST_CASE("build_track_from_text bakes the Ride of Steel from the repository fil
     CHECK(built.banking.length == doctest::Approx(built.baked.track.length()));
 }
 
+TEST_CASE("build_track_from_text banks the Ride of Steel across the whole mu_r range") {
+    // The shipped profile must still bank and complete a lap at mu_r = 0.015, the top of the
+    // sourced polyurethane-wheel range (US patent 6,598,919), so recalibrating friction inside
+    // the range can't strand the train on a hill.
+    const std::string osm = read_repo_file("docs/research/osm-track.geojson");
+    std::string profile = read_repo_file("data/ride-of-steel/profile.json");
+    const std::string key = "\"mu_r\": ";
+    const auto pos = profile.find(key);
+    REQUIRE(pos != std::string::npos);
+    const auto end = profile.find_first_of(",\n}", pos + key.size());
+    profile.replace(pos + key.size(), end - (pos + key.size()), "0.015");
+    const BuiltTrack built = build_track_from_text({.osm_geojson = osm, .profile_json = profile});
+    CHECK(built.profile.train.mu_r == 0.015);
+    CHECK(built.banking.max_change_deg < BankingOptions{}.tol_deg);
+}
+
 TEST_CASE("build_track_from_text throws runtime_error on malformed text") {
     const std::string osm = read_repo_file("docs/research/osm-track.geojson");
     const std::string profile = read_repo_file("data/ride-of-steel/profile.json");

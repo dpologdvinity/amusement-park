@@ -1,179 +1,196 @@
 # Calibration Report: Superman: Ride of Steel
 
-This is the first calibration pass (Task 12, issue #12) of `data/ride-of-steel/profile.json`
-against the POV timeline (`pov-timeline.md`, including the 5 fps re-check) and the published stats
-(`ride-stats.md`). It follows the spec's section 7 order and priority: physics, then the video,
+This report covers the calibration of `data/ride-of-steel/profile.json` against two sources: the
+POV timeline (`pov-timeline.md`, including its 5 fps re-check) and the published stats
+(`ride-stats.md`). The work is Task 12 (issue #12), including fix round 1, which applies rulings
+T12-mu and T12-C2. It follows the spec's section 7 order and priority: physics, then the video,
 then the map.
 
-Reproduce the numbers with:
+Reproduce it with:
 
 ```sh
 cmake --preset native-release && cmake --build --preset native-release
-build/native-release/tools/calibrate/calibrate \
+build/native-release/tools/calibrate/calibrate --gates \
   --trk build/native-release/ride-of-steel.trk --profile data/ride-of-steel/profile.json
 ```
 
-## Blockers (calibration gates stay off)
+## Status: calibration gates on
 
-The calibration targets C2–C5 do **not** all pass, so `--gates` is not enabled in CI and
-`calibration_gates` stays `false` in `tests/tools/test_ride_invariants.cpp`.
+Every check that gates passes:
 
-1. **C2 top speed: 76.1 mph against 73 ± 2 mph.** This is the only failing target. Under the
-   fixed anchors and the parameter ranges it can't go lower:
-   - The anchors fix the heartline at 64.5 m on the lift crest and 2.0 m at the drop bottom. A
-     frictionless drop from 64.5 m to 2.0 m gives 78.3 mph.
-   - The train's length (17.5 m) and its centre-of-mass offset take off about 2 mph.
-   - The maximum speed comes about 4 s after the drop starts, so dissipation barely touches it.
-     It moves only 0.3 mph between the default resistance (`mu_r` 0.004, `cda` 1.5) and the most
-     dissipative values in range (`mu_r` 0.006, `cda` 2.0, 700 kg car).
-   - A longer, shallower pull-out with the bottom pushed to the 90 m edge of the drop-bottom
-     window got 75.7 mph at best, and it broke C8 in the pull-out's right turn.
-   - Reaching 75.0 mph needs about 2 m more head loss before the bottom. Losing all 7 mph down
-     to 73 needs about 5 m.
+- every always-hard physics check: C1 and C7–C10;
+- every calibration target that now gates: C3, all 10 timed C4 markers, and C5;
+- C6, which is checked with the plan fit.
 
-   **Owner decision needed:** RCDB lists the Maryland lift as 197 ft (60.0 m), not 208 ft. With a
-   60.0 m lift crest (61.1 m heartline) a frictionless drop to 2.0 m gives 76.2 mph. Less the
-   same ~2.2 mph the model loses on today's drop, that is about 74 mph, inside 73 ± 2. The anchor is fixed by the global
-   constraints, so changing it needs the owner's sign-off.
+CI runs `calibrate --gates`, and `tests/tools/test_ride_invariants.cpp` sets
+`calibration_gates = true`.
 
-Everything else passes: every always-hard physics check (C1, C7–C10), C3, C4 (all 10 timed
-markers), C5 and C6.
+### C2 (top speed) is reported but never gated (ruling T12-C2)
+
+The model's top speed is **75.6 mph**, against the published 73 ± 2. A 62.5 m drop can't
+physically get down to 73 mph:
+
+- A frictionless drop from the 64.5 m heartline crest to the 2.0 m bottom gives 78.3 mph.
+  Reaching 73 mph would mean losing about 13% of the drop energy by the bottom.
+- Rolling resistance and drag take only about 2%, even at `mu_r` 0.015, the top of the sourced
+  range. The maximum speed comes about 4 s after the drop starts, so there's little time for
+  them to act.
+- The train's length and centre-of-mass offset remove about 2 mph more. That leaves about
+  75.5 mph.
+
+The spec (sections 7 and 8) and the scorecard now record C2 as a permanently soft, reported
+check. Its detail text gives this reason.
+
+RCDB lists the Maryland lift at 197 ft (60.0 m). If that figure is right, the 62.5 m drop anchor
+is too large, and the model would land near 74 mph. Changing the anchors is the owner's call.
 
 ## Scorecard
 
-Without `--gates` (exit 0; the always-hard checks all pass):
+`calibrate --gates` exits 0:
 
 ```text
 id                   | hard | result | detail
-C1                   | yes  | PASS   | conservative-lap energy drift 2.19e-06 (< 1e-3)
-C2                   | no   | FAIL   | max speed 76.1 mph (73 +/- 2)
-C3                   | no   | PASS   | lead car on the chain 43.0 s (43 +/- 2)
-C4-drop_bottom       | no   | PASS   | t_crest 8.33 s, target 9.5 +/- 2 s
-C4-hill2_crest       | no   | PASS   | t_crest 16.91 s, target 16.0 +/- 2 s
-C4-turnaround_begin  | no   | PASS   | t_crest 23.75 s, target 24.5 +/- 2 s
-C4-turnaround_end    | no   | PASS   | t_crest 35.44 s, target 36.5 +/- 2 s
-C4-hill3_crest       | no   | PASS   | t_crest 41.01 s, target 42.0 +/- 2 s
-C4-finale_begin      | no   | PASS   | t_crest 46.74 s, target 45.5 +/- 2 s
-C4-finale_end        | no   | PASS   | t_crest 57.63 s, target 59.5 +/- 2 s
-C4-hill4_crest       | no   | PASS   | t_crest 60.44 s, target 62.3 +/- 2 s
-C4-hill5_crest       | no   | PASS   | t_crest 65.19 s, target 65.5 +/- 2 s
-C4-brakes_begin      | no   | PASS   | t_crest 66.22 s, target 66.5 +/- 2 s
-C5                   | no   | PASS   | track length 1621.1 m (1640 +/- 50)
-C7-max               | yes  | PASS   | max vertical 3.989 g (<= 4.5)
-C7-min               | yes  | PASS   | min vertical -0.484 g (>= -1.0)
-C7-airtime           | no   | FAIL   | min vertical near crests: hill2_crest 0.08 g, hill3_crest 0.28 g, hill4_crest 0.72 g, hill5_crest -0.48 g (< 0.3)
-C8                   | yes  | PASS   | max 0.5 s mean |lateral| 0.267 g (<= 0.3)
-C9                   | yes  | PASS   | max g step, no zone acting 0.0106 g (<= 0.5)
-C9-zones             | no   | PASS   | max g step, zone acting 0.2529 g (<= 0.5)
+C1                   | yes  | PASS   | conservative-lap energy drift 1.26e-06 (< 1e-3)
+C2                   | no   | FAIL   | max speed 75.6 mph (73 +/- 2; never gated: a 62.5 m drop loses ~2% to rolling resistance and drag, not the ~13% 73 mph implies)
+C3                   | yes  | PASS   | lead car on the chain 43.1 s (43 +/- 2)
+C4-drop_bottom       | yes  | PASS   | t_crest 8.37 s, target 9.5 +/- 2 s
+C4-hill2_crest       | yes  | PASS   | t_crest 16.84 s, target 16.0 +/- 2 s
+C4-turnaround_begin  | yes  | PASS   | t_crest 23.34 s, target 24.5 +/- 2 s
+C4-turnaround_end    | yes  | PASS   | t_crest 35.74 s, target 36.5 +/- 2 s
+C4-hill3_crest       | yes  | PASS   | t_crest 41.29 s, target 42.0 +/- 2 s
+C4-finale_begin      | yes  | PASS   | t_crest 46.68 s, target 45.5 +/- 2 s
+C4-finale_end        | yes  | PASS   | t_crest 58.20 s, target 59.5 +/- 2 s
+C4-hill4_crest       | yes  | PASS   | t_crest 60.80 s, target 62.3 +/- 2 s
+C4-hill5_crest       | yes  | PASS   | t_crest 65.02 s, target 65.5 +/- 2 s
+C4-brakes_begin      | yes  | PASS   | t_crest 66.11 s, target 66.5 +/- 2 s
+C5                   | yes  | PASS   | track length 1605.5 m (1640 +/- 50)
+C7-max               | yes  | PASS   | max vertical 3.946 g (<= 4.5)
+C7-min               | yes  | PASS   | min vertical 0.057 g (>= -1.0)
+C7-airtime           | no   | FAIL   | min vertical near crests: hill2_crest 0.06 g, hill3_crest 0.34 g, hill4_crest 0.74 g, hill5_crest 0.20 g (< 0.3)
+C8                   | yes  | PASS   | max 0.5 s mean |lateral| 0.180 g (<= 0.3)
+C9                   | yes  | PASS   | max g step, no zone acting 0.0087 g (<= 0.5)
+C9-zones             | no   | PASS   | max g step, zone acting 0.2811 g (<= 0.5)
 C10                  | yes  | PASS   | stopped in the station
 ```
 
-With `--gates` (exit 1): the same rows, with C2–C5 marked hard. C2 is the only hard failure.
-
-C6 (plan deviation from OSM) is tested with the plan fit (`trackgen_tests`). It passes: the
-profile has no `plan_overrides`, so the plan is the Task 7 fit, within 5 m of OSM everywhere
-outside the station hairpin.
+Without `--gates`, the rows are the same except that C3–C5 are soft.
 
 ## Marker timeline
 
-Times are seconds after the lift crest (`t_crest`). "Target" is the spec's criterion 4 value,
-used by `calibrate`. "5 fps" is the frame-accurate re-check in `pov-timeline.md`, shown for
-reference. `hill4_crest` and `hill5_crest` are new markers from that re-check.
+Times are seconds after the lift crest (`t_crest`).
+
+- **Target** is the spec's criterion 4 value, which `calibrate` uses.
+- **5 fps** is the frame-accurate re-check in `pov-timeline.md`, shown for reference.
+- `hill4_crest` and `hill5_crest` are new markers from that re-check.
 
 | Marker | `sh` (m) | Measured | Target | Delta | 5 fps |
 |---|---|---|---|---|---|
 | lift_crest | 0 | 0.00 | 0.0 | 0.00 | 0.0 |
-| drop_bottom | 65.3 | 8.33 | 9.5 | −1.17 | 9.3 (steep part ends) |
-| hill2_crest | 244.8 | 16.91 | 16.0 | +0.91 | 17.1 |
-| turnaround_begin | 350 | 23.75 | 24.5 | −0.75 | 23.7 |
-| turnaround_end | 677.7 | 35.44 | 36.5 | −1.06 | 36.9 |
-| hill3_crest | 793.1 | 41.01 | 42.0 | −0.99 | 42.7 |
-| finale_begin | 890.7 | 46.74 | 45.5 | +1.24 | 47.3 |
-| finale_end | 1134.7 | 57.63 | 59.5 | −1.87 | 58.7 |
-| hill4_crest | 1169.2 | 60.44 | 62.3 | −1.86 | 62.3 |
-| hill5_crest | 1224.2 | 65.19 | 65.5 | −0.31 | 65.5 |
-| brakes_begin | 1244 | 66.22 | 66.5 | −0.28 | 66.5 |
+| drop_bottom | 65.3 | 8.37 | 9.5 | −1.13 | 9.3 (steep part ends) |
+| hill2_crest | 244.3 | 16.84 | 16.0 | +0.84 | 17.1 |
+| turnaround_begin | 350 | 23.34 | 24.5 | −1.16 | 23.7 |
+| turnaround_end | 677.7 | 35.74 | 36.5 | −0.76 | 36.9 |
+| hill3_crest | 793.0 | 41.29 | 42.0 | −0.71 | 42.7 |
+| finale_begin | 890.7 | 46.68 | 45.5 | +1.18 | 47.3 |
+| finale_end | 1134.7 | 58.20 | 59.5 | −1.30 | 58.7 |
+| hill4_crest | 1169.3 | 60.80 | 62.3 | −1.50 | 62.3 |
+| hill5_crest | 1224.2 | 65.02 | 65.5 | −0.48 | 65.5 |
+| brakes_begin | 1244 | 66.11 | 66.5 | −0.39 | 66.5 |
 
-The crest markers sit on the profile's local maxima, and `drop_bottom` sits on its minimum.
-`brakes_begin` is the start of the first brake zone.
+Every marker is at least 0.5 s inside its ±2 s band.
+
+Where the markers sit:
+
+- crest markers on the profile's local maxima;
+- `drop_bottom` on its minimum;
+- `brakes_begin` at the start of the first brake zone.
 
 ## Final parameters
 
 | Parameter | Value | Allowed range | Notes |
 |---|---|---|---|
-| `mu_r` | 0.006 | [0.002, 0.006] | Upper bound: the timeline needs all the dissipation the range allows. |
-| `cda` | 2.0 m² | [1.0, 2.0] | Upper bound, for the same reason. |
-| `car_mass_empty` | 700 kg | [700, 1000] | Lower bound: a lighter train feels drag more (the riders add 4 × 75 kg per car). |
-| Chain `target_speed` | 3.4 m/s | — | Lift travel 136.6 m / 43 s = 3.18 m/s average. The chain's proportional law droops about 0.2 m/s under the lift's load, so the setpoint is 3.4 and the measured chain time is 43.0 s. |
-| Brake zones | `sh` 1244–1262 (to 4 m/s) and 1263–1280 (to 1.5 m/s), 60 kN | — | On level track after the hop, as the video shows ("falling straight to the brake zone"). The interim −0.67 grade through brake 1 is gone. |
+| `mu_r` | 0.0125 | [0.002, 0.015] | Interior. Inside the sourced 0.010–0.017 band for polyurethane coaster wheels on steel (US patent 6,598,919; medium confidence). Ruling T12-mu widened the range from 0.006. |
+| `cda` | 1.5 m² | [1.0, 2.0] | Interior (the spec's initial value). |
+| `car_mass_empty` | 850 kg | [700, 1000] | Interior (the spec's initial value). Riders add 4 × 75 kg per car. |
+| Chain `target_speed` | 3.4 m/s | — | See below. |
+| Brake zones | `sh` 1244–1262 (to 4 m/s) and 1263–1280 (to 1.5 m/s), 60 kN each | — | On level track after the hop. The video shows the train "falling straight to the brake zone". |
 
-Every other train field keeps its default (8 cars, 4 riders of 75 kg, 2.5 m pitch, −0.4 m
-centre-of-mass offset).
+The chain setpoint: 136.6 m of lift travel over 43 s averages 3.18 m/s. The chain's
+proportional law droops about 0.2 m/s under the lift's load, so a setpoint of 3.4 m/s measures
+43.1 s on the chain.
+
+All other train fields keep their defaults: 8 cars, 4 riders of 75 kg, 2.5 m pitch, and a
+−0.4 m centre-of-mass offset.
 
 ## Geometry
 
-Elevation (heartline above station rail level):
+Heights are heartline heights above the station rail level.
 
 | Element | `sh` (m) | Height | Video evidence |
 |---|---|---|---|
-| Lift crest | 0 | 64.5 m (anchor) | Rounded crest. The rollover is longer than the interim one, so the lead car reaches the 68° section about 5.0 s after the crest (video: drop starts at 3.7 s, fully steep at 4.5 s). |
-| First drop | 0–65 | 68° max, bottom at 2.0 m (anchors) | The pull-out runs through OSM's right turn. |
-| Hill 2 | 245 | 58.3 m | "Tall hill", strong airtime. The crest is at 0.08 g. |
+| Lift crest | 0 | 64.5 m (anchor) | A longer, rounded rollover than the interim profile had. The 68° section starts about 5 s after the crest. In the video the drop starts at 3.7 s and is fully steep at 4.5 s. |
+| First drop | 0–65 | 68° max; bottom 2.0 m (anchors) | The pull-out runs through OSM's right turn. |
+| Hill 2 | 244 | 55.3 m | "Tall hill", strong airtime (0.06 g at the crest). |
 | Turnaround (540° right helix) | 340–660 | 2.9 → 16.0 m | "Long sweeping right turn close to the ground". It clears its own crossing by 8.1 m. |
-| Hill 3 | 793 | 40.0 m | "Big hill" beside the lift, with airtime (0.28 g). |
-| Finale (500° left helix) | 880–1110 | 3.9 → about 20 m | Low among piers. It clears its own crossing by 10.5 m. |
-| Hill 4 (twisted hill) | 1169 | 34.8 m | Crest on the S-bend's inflection. The bank swings from the right turn into the left turn over the crest, and the descent curves left (Task 2, Q4). |
-| Dip, hop (hill 5) | 1214, 1224 | 16.0 m, 16.9 m | Small hop on the straight, then down to the brakes. |
+| Hill 3 | 793 | 31.4 m | "Big hill" beside the lift. |
+| Finale (500° left helix) | 880–1112 | 3.2 → 14.5 m | Low among the piers. It clears its own crossing by 6.5 m. |
+| Hill 4 (twisted hill) | 1169 | 23.7 m | Crest on the S-bend's inflection. |
+| Dip, then hop (hill 5) | 1214, 1224 | 10.6 m, then 11.3 m | A small hop, then down to the brakes. |
 | Brake run, station | 1244–1320 | 1.1 m (level) | |
 
-Task 2's answers, applied:
+Task 2's answers, as applied:
 
-- **Right turn after the drop:** yes. The OSM turn stays, and the banking solver banks the
-  pull-out right.
-- **Helices:** the turnaround is the 540° right helix and the finale is the 500° left helix,
-  both kept at their OSM radii.
-- **Finale height:** low. It was an interim 38 m plateau.
-- **Finale hill count:** two crests after the finale. Hill 4 is the twisted hill and hill 5 is
-  the small hop. Wikipedia's third crest isn't modelled, since the video couldn't confirm it.
-- **Twisted hill:** hill 4.
+- the pull-out turns right;
+- the turnaround is the 540° right helix and the finale is the 500° left helix, both at their
+  OSM radii;
+- the finale is low;
+- two crests follow the finale: hill 4, the twisted hill, and hill 5, a small hop.
 
-No bank override is authored. On the S-bend crest, the solver's own bank swing, with the low
-normal force there, gives the twist and keeps C8 at 0.27 g. An override that held a left bank
-on the approach (Task 2's "approach left-banked") would fight the OSM right turn there and break
-C8. Overrides are measured from the bake's rotation-minimizing frame (documented in
-`profile.hpp`).
+**Twisted hill: no bank override.** On hill 4, the solver's own bank swings across the crest from
+the S-bend's right turn into its left turn, and the descent curves left (Task 2, Q4). The
+controller accepted that swing as the twist, and C8 is 0.18 g. An override that held a left bank
+on the approach would fight the OSM right turn there; Task 2 read that approach as left-banked.
+
+`profile.hpp` documents the bank-override convention:
+
+- positive means rolled left;
+- angles are measured from the bake's rotation-minimizing frame `u0`, which can drift up to about
+  26° from upright in curves.
 
 ## Plan deviations from OSM (> 5 m)
 
-**None.** `plan_overrides` is empty. The `plan_overrides` mechanism was added for this task, and
-two uses were tried and rejected:
+**None.** `plan_overrides` is empty. The mechanism exists, but two candidate uses were rejected:
 
-- **Enlarging the finale helix:** Task 2's Q3 suggests a larger radius to fit 11–14 s at low
-  height. The helix's east side is 10 m from the first drop's bottom (x ≈ 5 m, z ≈ 2–4 m), its
-  south-west side is next to the return straight, and its north side is next to the S-bend. A
-  uniform radial offset of the 6 m or more that would matter runs the heartline within about
-  3 m of the drop at similar heights. Timing was met instead with hill heights and helix rises.
-- **Flattening the S-bend after the finale:** the video shows no right bank between the finale
-  exit and hill 4. Lateral offsets of 6–18 m on the coarse OSM nodes there made the fit add
-  extra reversals (more curvature, not less), and an 18 m offset failed the fit's
-  deviation bound. The S-bend instead sets a physics floor on hill 4's height (see below).
+- **Enlarging the finale helix** (the remedy from Task 2, Q3). The helix's east side is 10 m from
+  the first drop's bottom. A radial offset of 6 m or more brings the heartline within about 3 m of
+  the drop at similar heights.
+- **Flattening the S-bend.** Lateral offsets of 6–18 m on the coarse OSM nodes made the fit add
+  reversals, and an 18 m offset failed the fit.
 
-The only plan deviation over 5 m is the existing station-hairpin exemption (the radius is capped
-at 12 m), unchanged from Task 7.
+The only deviation over 5 m is the existing station-hairpin exemption.
 
 ## Targets not met, and conflicts
 
 | Target | Result | Conflict |
 |---|---|---|
-| C2 top speed 73 ± 2 mph | 76.1 mph | The fixed anchors and the parameter ranges set a floor of about 75.7 mph (see Blockers). |
-| C7-airtime (soft) on hill 4 | 0.72 g | The S-bend's tight radii (21–26 m) cap the speed through it (C8). Hill 4 has to be about 35 m tall to slow the train to about 9 m/s there, and at that speed an airtime crest would need a radius under 8 m. Lowering hill 4's crest to about 27 m or less breaks C8 (0.48–0.67 g). Physics wins. |
-| Hill 4 "low" (look) | 34.8 m | Same S-bend conflict. It still passes under the lift (about 50 m there). |
-| Finale height 5–10 m (Task 2, Q3) | 3.9 m at entry, 14.7 m at the crossing, about 20 m at the exit | The helix must clear its own crossing by 6 m (it clears it by 10.5 m). The last 140° rises further to slow the train into the S-bend and to put `finale_end` and `hill4_crest` inside 2 s. |
-| Hill 2 height | 58.3 m | Unpublished. A fan estimate of about 160 ft (49 m) is unverified. The height buys the 7 s gap between the hill 2 crest and the turnaround. At 55.9 m, seven of the later markers (from `turnaround_begin` on, except `finale_begin`) fall 2.2–4.5 s early. A taller-than-reported hill 2 is the cost of the timeline, given that the model train loses less energy than the real one. |
-| Hill 5 height gain 3–5 m | about 1 m above the dip | The hop runs at about 17 m/s. A taller hop over the short straight before the brakes drives C7-min toward −1 g. |
-| Drop onset 3.7 s, fully steep 4.5 s | Fully steep at about 5.0 s | A sharper crest gets the drop moving sooner, but every later marker then runs early. The spec's `drop_bottom` target is still met. |
+| C2 top speed 73 ± 2 mph | 75.6 mph (reported only) | Physical; see the Status section above. |
+| C7-airtime (soft) on hill 4 | 0.74 g | The S-bend's radii (21–26 m) cap the speed through it (C8). Hill 4 is set to the height that slows the train enough through the S-bend at this friction. |
+| Hill 2 at about 49 m (fan estimate) | 55.3 m | Hill 2 at 49.8 m puts `turnaround_begin`, `turnaround_end` and `hill3_crest` 2.2–3.0 s early, so C4 fails. Even at high friction, the model reaches the turnaround too quickly with a lower hill 2. |
+| Finale height 5–10 m (Task 2, Q3) | 3.2 m at entry, 9.9 m at the crossing, 14.5 m at the exit | The helix must clear its own crossing by 6 m, so a 3.2 m entry needs at least 9.2 m one turn later. |
+| Hill 5 gains 3–5 m | About 0.7 m above the dip | A taller hop on the short straight before the brakes hits C7-min and the timing. |
+| Drop onset at 3.7 s, fully steep at 4.5 s | Fully steep at about 5 s | A sharper crest makes every later marker early. |
 
-The common thread: the video's timeline is consistent with a train that dissipates more energy
-than `mu_r ≤ 0.006` and `cda ≤ 2.0 m²` allow. The top speed and every leg of the interim profile
-came out fast. Within the ranges, the calibration buys the missing time with height (hills 2, 3
-and 4 and the finale's rise) wherever the video doesn't pin the height down.
+## Fix round 1 (rulings T12-mu and T12-C2): before and after
+
+| | First pass | Fix round 1 |
+|---|---|---|
+| `mu_r` / `cda` / empty car | 0.006 / 2.0 m² / 700 kg (all at range limits) | 0.0125 / 1.5 m² / 850 kg (all interior) |
+| Hill 2 | 58.3 m | 55.3 m |
+| Hill 3 | 40.0 m | 31.4 m |
+| Finale | 3.9 → about 20 m | 3.2 → 14.5 m |
+| Hill 4 | 34.8 m | 23.7 m |
+| Top speed (C2) | 76.1 mph (failing gate) | 75.6 mph (reported, not gated) |
+| Tightest marker | 1.87 s off | 1.50 s off |
+| Max sustained lateral (C8) | 0.267 g | 0.180 g |
+| Min vertical (C7) | −0.48 g | +0.06 g |
+| Gates | off | on |
