@@ -31,7 +31,9 @@ station stop, RK4 at 1 kHz, laps), rider g-forces (`RiderG`, `rider_g`, `Simulat
 plus the test/CI skeleton.
 
 Currently implemented in `trackgen/`: `load_osm_plan` (GeoJSON loop, equirectangular projection
-about the lift crest); `fit_plan` and `PlanCurve`, a closed plan curve parameterized by horizontal
+about the lift crest); `apply_plan_overrides`, which moves OSM points by the profile's
+`plan_overrides` (cosine-ramped lateral offsets keyed by raw OSM arc length, read first with
+`load_plan_overrides`) before the fit; `fit_plan` and `PlanCurve`, a closed plan curve parameterized by horizontal
 arc length `sh`. The curve is stored as a heading spline: θ(sh) is a periodic cubic B-spline,
 position is ∫(cos θ, sin θ), so speed is exactly 1, curvature is C1 and position is C3. It is fitted by
 Levenberg–Marquardt with a radius ≥ 12 m cap, smoothing on dκ/dsh, and exact loop closure.

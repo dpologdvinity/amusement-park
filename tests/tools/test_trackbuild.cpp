@@ -22,5 +22,5 @@ TEST_CASE("the build-time ride-of-steel.trk parses with the expected contents") 
     CHECK(std::abs(baked.track.length() - 1640.0) <= 50.0);
     // Counts of data/ride-of-steel/profile.json.
     CHECK(baked.zones.size() == 5);
-    CHECK(baked.markers.size() == 9);
+    CHECK(baked.markers.size() == 11);
 }

@@ -417,5 +417,5 @@ TEST_CASE("trackgen profile: the repository profile's zones and markers") {
                      [](const MarkerSpec &mark) { return mark.name == "lift_crest"; });
     REQUIRE(crest != prof.markers.end());
     CHECK(crest->sh == 0.0);
-    CHECK(prof.markers.size() == 9);
+    CHECK(prof.markers.size() == 11);
 }

@@ -25,6 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   against the spec's section 8 criteria. The physics invariants (energy drift, vertical g,
   sustained lateral g, g step, completion) gate CI through `tools_tests`, and a stall on an
   unclearable hill is reported instead of running to the time cap.
+- Trackgen: optional `plan_overrides` in `profile.json` (`osm_s_begin`, `osm_s_end`,
+  `offset_m_left`, keyed by raw OSM arc length): a cosine-ramped lateral offset applied to the
+  OSM points before the plan fit, for calibrated departures from the map. The OSM deviation tests
+  exempt the override ranges.
+- Data: `hill4_crest` and `hill5_crest` calibration markers from the 5 fps POV re-check.
+- Docs: `docs/research/calibration-report.md` with the calibration scorecard, marker timeline,
+  final parameters and the targets the physics can't meet.
 
 ### Changed
 
@@ -32,6 +39,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   curvature-limited first drop and pull-out, free-fall-shaped hill crests, graded valleys, a
   climbing helix-2 exit into a slow elevated finale and a descending first brake run, and a lift
   incline that starts at the chain. The lift-feed tire drive runs at chain speed.
+- Data: calibrated the Ride of Steel profile against the POV timeline. The finale helix is low
+  (about 4 to 20 m instead of an interim 38 m plateau), followed by the twisted hill on the
+  S-bend, a small hop and a level brake run. Hill 2 and hill 3 are taller (58 m and 40 m), the
+  first drop rolls over a longer crest, the chain runs at 3.4 m/s (43 s on the lift), and the
+  train uses `mu_r` 0.006, `cda` 2.0 m² and a 700 kg empty car. Every marker is within 2 s of
+  the video; the top speed (76.1 mph) stays above 73 ± 2 mph, so the calibration gates stay off.
 - Core: brake zones act like eddy-current brakes. They oppose motion in either direction, slow
   a train rolling backward, and never push.
 - Core: stricter input validation:

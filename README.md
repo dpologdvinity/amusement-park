@@ -59,5 +59,7 @@ The physics invariants (C1 energy drift, C7 vertical g, C8 sustained lateral g, 
 completion) are always hard; `--gates` also makes the calibration targets (C2–C5) hard. Exit code
 1 means a hard check failed, 2 a usage, I/O or validation error. The same invariants run as
 `tools_tests` in `ctest`, and CI prints the scorecard.
+The first calibration pass, its scorecard and the targets still out of reach are in
+[docs/research/calibration-report.md](docs/research/calibration-report.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md).

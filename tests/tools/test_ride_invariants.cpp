@@ -20,6 +20,11 @@
 
 namespace {
 
+/// Whether the calibration targets (C2–C5) gate this test as well as the physics invariants.
+/// Off: C2 (top speed) is still out of range after the calibration pass; see the blockers at the
+/// top of docs/research/calibration-report.md. Flip together with `--gates` in CI.
+constexpr bool calibration_gates = false;
+
 /// The real track baked at build time.
 coaster::BakedTrack ride_track() {
     std::ifstream in(RIDE_TRK_PATH, std::ios::binary);
@@ -43,7 +48,7 @@ TEST_CASE("a full ride of the real track passes every physics invariant") {
     const coaster::BakedTrack baked = ride_track();
     const coaster::calibrate::RideRun run = coaster::calibrate::run_ride(baked, ride_train(baked));
     CHECK_MESSAGE(run.completed, run.failure);
-    const auto checks = coaster::calibrate::score(run, baked, false);
+    const auto checks = coaster::calibrate::score(run, baked, calibration_gates);
     // Pin the always-hard checks by id, so a dropped or relabelled check can't pass vacuously.
     for (const char *id : {"C1", "C7-max", "C7-min", "C8", "C9", "C10"}) {
         CAPTURE(id);

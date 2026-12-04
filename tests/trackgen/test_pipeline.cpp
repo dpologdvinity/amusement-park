@@ -22,7 +22,7 @@ TEST_CASE("build_track_from_text bakes the Ride of Steel from the repository fil
     const BuiltTrack built = build_track_from_text({.osm_geojson = osm, .profile_json = profile});
     CHECK(std::abs(built.baked.track.length() - 1640.0) <= 50.0);
     CHECK(built.baked.zones.size() == 5);
-    CHECK(built.baked.markers.size() == 9);
+    CHECK(built.baked.markers.size() == 11);
     CHECK(built.profile.zones.size() == 5);
     CHECK(built.banking.iterations >= 1);
     CHECK(built.banking.length == doctest::Approx(built.baked.track.length()));
