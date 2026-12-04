@@ -56,7 +56,8 @@ build/native-release/tools/calibrate/calibrate \
 ```
 
 The physics invariants (C1 energy drift, C7 vertical g, C8 sustained lateral g, C9 g step, C10
-completion) are always hard; `--gates` also makes the calibration targets (C2–C5) hard. Exit code
+completion) are always hard; `--gates` also makes the calibration targets C3–C5 hard. C2 (top
+speed) is only reported: a 62.5 m drop can't physically lose the ~13% that 73 mph implies. Exit code
 1 means a hard check failed, 2 a usage, I/O or validation error. The same invariants run as
 `tools_tests` in `ctest`, and CI prints the scorecard.
 The first calibration pass, its scorecard and the targets still out of reach are in

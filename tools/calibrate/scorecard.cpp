@@ -337,12 +337,18 @@ std::vector<Check> score(const RideRun &run, const BakedTrack &baked, bool calib
     add(out, "C1", true, drift < kMaxDrift,
         "conservative-lap energy drift " + sci(drift) + " (< 1e-3)");
 
-    // C2-C5: calibration targets, hard only with the gates on.
-    const bool gate = calibration_gates;
+    // C2: reported, never gated (ruling T12-C2). Rolling resistance and drag remove only ~2% of
+    // the drop energy before the bottom, so the published 73 mph (a ~13% loss from the
+    // frictionless 78 mph) is out of physical reach from a 62.5 m drop.
     const double lo_speed = (kTargetMph - kSpeedTolMph) * kMph;
     const double hi_speed = (kTargetMph + kSpeedTolMph) * kMph;
-    add(out, "C2", gate, run.max_speed >= lo_speed && run.max_speed <= hi_speed,
-        "max speed " + fixed(run.max_speed / kMph, 1) + " mph (73 +/- 2)");
+    add(out, "C2", false, run.max_speed >= lo_speed && run.max_speed <= hi_speed,
+        "max speed " + fixed(run.max_speed / kMph, 1) +
+            " mph (73 +/- 2; never gated: a 62.5 m drop loses ~2% to rolling resistance and "
+            "drag, not the ~13% 73 mph implies)");
+
+    // C3-C5: calibration targets, hard only with the gates on.
+    const bool gate = calibration_gates;
     add(out, "C3", gate,
         run.chain_seconds >= kTargetChain - kChainTol &&
             run.chain_seconds <= kTargetChain + kChainTol,

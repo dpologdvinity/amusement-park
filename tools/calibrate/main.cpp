@@ -7,7 +7,8 @@
  *
  * The profile supplies the train parameters (the .trk carries geometry, zones and markers). It is
  * validated against the track's 3D length, an upper bound on the plan length since `s ≥ sh`.
- * `--gates` makes the calibration targets (C2–C5) hard; the physics invariants always are.
+ * `--gates` makes the calibration targets C3–C5 hard; the physics invariants always are, and C2
+ * (top speed) is only ever reported.
  *
  * Exit codes: 0 every hard check passes; 1 a hard check fails; 2 usage, I/O or validation error
  * (one line on stderr).

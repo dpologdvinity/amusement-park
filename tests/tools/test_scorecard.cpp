@@ -1,8 +1,9 @@
 /**
  * @file test_scorecard.cpp
  * @brief Tests for the calibrate scorecard: every hard check flips exactly at its bound, the
- *        calibration targets (C2–C5) only gate with `calibration_gates`, and `run_ride` reports a
- *        stall, rather than looping, when a hill is taller than the lift (Review Focus 2).
+ *        calibration targets C3–C5 only gate with `calibration_gates` (C2 never does), and
+ * `run_ride` reports a stall, rather than looping, when a hill is taller than the lift (Review
+ * Focus 2).
  */
 #include <algorithm>
 #include <cmath>
@@ -172,7 +173,7 @@ TEST_CASE("the soft checks never gate: airtime and the g step inside force zones
     CHECK(find(score(run, baked, false), "C7-airtime").pass);
 }
 
-TEST_CASE("calibration targets are soft without gates and hard with them") {
+TEST_CASE("calibration targets C3-C5 are soft without gates and hard with them") {
     const BakedTrack baked = marker_track();
     // Each target just past its tolerance; brakes_begin has no target, so it is never checked.
     RideRun run = good_run();
@@ -181,7 +182,7 @@ TEST_CASE("calibration targets are soft without gates and hard with them") {
     run.length = 1690.0 + kEps;
     run.marker_t_crest = {{"lift_crest", 0.0}, {"drop_bottom", 11.5 + kEps}};
     // hill2_crest was never reached.
-    const std::vector<std::string> targets = {"C2", "C3", "C4-drop_bottom", "C4-hill2_crest", "C5"};
+    const std::vector<std::string> targets = {"C3", "C4-drop_bottom", "C4-hill2_crest", "C5"};
 
     const std::vector<Check> soft = score(run, baked, false);
     CHECK(coaster::calibrate::hard_checks_pass(soft));
@@ -200,6 +201,14 @@ TEST_CASE("calibration targets are soft without gates and hard with them") {
     }
     CHECK(
         std::ranges::none_of(gated, [](const Check &chk) { return chk.id == "C4-brakes_begin"; }));
+    // C2 (top speed) is reported but never gates, with the physics reason in its detail.
+    for (const bool gates : {false, true}) {
+        CAPTURE(gates);
+        const Check top = find(score(run, baked, gates), "C2");
+        CHECK_FALSE(top.hard);
+        CHECK_FALSE(top.pass);
+        CHECK(top.detail.find("never gated") != std::string::npos);
+    }
 
     // Exactly on every tolerance passes.
     run.max_speed = 71.0 * kMph;
