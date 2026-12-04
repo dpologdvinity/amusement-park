@@ -14,9 +14,9 @@
  *    C8 sustained lateral g, C9 geometry g step, C9-zones g step while a force zone acts (ruling
  *    FR-P5, same 0.5 g bound), C10 completion;
  *  - always soft (printed only): C7 airtime on the hill crests;
- *  - always soft (reported, ruling T12-C2): C2 top speed, which a 62.5 m drop can't bring down
- *    to the published 73 mph (rolling resistance and drag take ~2% of the drop energy, 73 mph
- *    implies ~13%);
+ *  - soft until better energy-loss data exists (reported, rulings T12-C2 and FR-C2wording): C2
+ *    top speed, which a 62.5 m drop can't bring down to the published 73 mph with the sourced
+ *    losses (rolling resistance and drag take ~2% of the drop energy, 73 mph implies ~13%);
  *  - hard only with `calibration_gates`: C3 chain time, C4 marker timeline,
  *    C5 track length. C6 (OSM deviation) is tested with the plan fit, not here.
  *
@@ -81,8 +81,8 @@ struct Check {
 RideRun run_ride(const BakedTrack &baked, const TrainParams &train, double max_sim_seconds = 600.0);
 
 /// Score @p run against the section 8 criteria; marker targets come from @p baked's markers.
-/// With @p calibration_gates the calibration targets C3–C5 are hard, otherwise soft; C2 is
-/// always soft.
+/// With @p calibration_gates the calibration targets C3–C5 are hard, otherwise soft; C2 stays
+/// soft until better energy-loss data exists.
 std::vector<Check> score(const RideRun &run, const BakedTrack &baked, bool calibration_gates);
 
 /// True if every hard check in @p checks passes.

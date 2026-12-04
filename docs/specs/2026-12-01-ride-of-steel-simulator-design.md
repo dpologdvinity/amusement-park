@@ -221,10 +221,11 @@ If a target still can't be met, report the conflict rather than forcing it.
 **CI gating (my call):** physics invariants (criteria 1, 7, 8, 9, 10) are hard gates from day
 one. Criterion 9 is scored twice, as the g step with no force zone acting (`C9`, the geometry)
 and the g step while a zone acts or engages (`C9-zones`); both gate with the same 0.5 g bound
-(ruling FR-P5, 2026-12-03). Calibration targets (2–6) are a printed scorecard until the first calibration pass is
-accepted, and become hard gates after that. Criterion 2 is the exception (ruling T12-C2,
-2026-12-03). It stays a reported, soft check permanently, because a 62.5 m drop can't physically
-lose the 13% of energy that 73 mph implies (section 7, step 2).
+(ruling FR-P5, 2026-12-03). Calibration targets (2–6) are a printed scorecard until the first
+calibration pass is accepted, and become hard gates after that. Criterion 2 is the exception
+(ruling T12-C2, 2026-12-03, worded by ruling FR-C2wording). It stays a reported, soft check until
+better energy-loss data exists, because with the rolling-resistance and drag data we have, a
+62.5 m drop can't physically lose the 13% of energy that 73 mph implies (section 7, step 2).
 
 ## 8. Success criteria (automated where marked ✓)
 

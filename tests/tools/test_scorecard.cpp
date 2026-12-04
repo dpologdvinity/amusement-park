@@ -2,8 +2,9 @@
  * @file test_scorecard.cpp
  * @brief Tests for the calibrate scorecard: every hard check (C9-zones included, ruling FR-P5)
  *        flips exactly at its bound, the calibration targets C3–C5 only gate with
- *        `calibration_gates` (C2 never does), and `run_ride` reports a stall, rather than
- *        looping, when a hill is taller than the lift (Review Focus 2).
+ *        `calibration_gates` (C2 doesn't, until better energy-loss data exists), and `run_ride`
+ *        reports a stall, rather than looping, when a hill is taller than the lift (Review
+ *        Focus 2).
  */
 #include <algorithm>
 #include <cmath>
@@ -201,13 +202,15 @@ TEST_CASE("calibration targets C3-C5 are soft without gates and hard with them")
     }
     CHECK(
         std::ranges::none_of(gated, [](const Check &chk) { return chk.id == "C4-brakes_begin"; }));
-    // C2 (top speed) is reported but never gates, with the physics reason in its detail.
+    // C2 (top speed) is reported but not gated until better energy-loss data exists, with the
+    // physics reason in its detail.
     for (const bool gates : {false, true}) {
         CAPTURE(gates);
         const Check top = find(score(run, baked, gates), "C2");
         CHECK_FALSE(top.hard);
         CHECK_FALSE(top.pass);
-        CHECK(top.detail.find("never gated") != std::string::npos);
+        CHECK(top.detail.find("not gated until better energy-loss data exists") !=
+              std::string::npos);
     }
 
     // Exactly on every tolerance passes.

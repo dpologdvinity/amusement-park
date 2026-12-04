@@ -24,7 +24,8 @@
 namespace {
 
 /// The calibration targets C3–C5 gate this test as well as the physics invariants (C2, the top
-/// speed, is only ever reported). Kept in step with `--gates` in CI.
+/// speed, is only reported until better energy-loss data exists). Kept in step with `--gates`
+/// in CI.
 constexpr bool calibration_gates = true;
 
 /// The real track baked at build time.
@@ -61,7 +62,7 @@ TEST_CASE("a full ride of the real track passes every physics invariant") {
         CHECK_MESSAGE(chk->pass, chk->id << ": " << chk->detail);
     }
     // With the gates on, pin the calibration targets too: C3, C5 and one hard C4 row for every
-    // timed marker, so a dropped or softened target can't pass silently. C2 is never gated.
+    // timed marker, so a dropped or softened target can't pass silently. C2 is not gated.
     if (calibration_gates) {
         for (const char *id : {"C3", "C5"}) {
             CAPTURE(id);
