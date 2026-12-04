@@ -336,20 +336,9 @@ json parse_document(std::string_view json_text) {
     }
 }
 
-} // namespace
-
-std::vector<PlanOverride> load_plan_overrides(std::string_view json_text) {
-    const json doc = parse_document(json_text);
-    if (!doc.is_object()) {
-        reject("", "must be an object");
-    }
-    return parse_plan_overrides(doc);
-}
-
-Profile load_profile(std::string_view json_text, double plan_length) {
-    if (!(plan_length > 0.0) || !std::isfinite(plan_length)) {
-        throw std::runtime_error("profile: plan_length must be positive and finite");
-    }
+/// The whole profile in @p json_text, every `sh` checked against @p plan_length (infinite for
+/// validate_profile, which then only requires `sh ≥ 0`).
+Profile parse_profile(std::string_view json_text, double plan_length) {
     const json doc = parse_document(json_text);
     only_keys(doc, {"knots", "zones", "markers", "bank_overrides", "plan_overrides", "train"}, "");
     Profile out;
@@ -360,6 +349,27 @@ Profile load_profile(std::string_view json_text, double plan_length) {
     out.plan_overrides = parse_plan_overrides(doc);
     out.train = parse_train(doc);
     return out;
+}
+
+} // namespace
+
+std::vector<PlanOverride> load_plan_overrides(std::string_view json_text) {
+    const json doc = parse_document(json_text);
+    if (!doc.is_object()) {
+        reject("", "must be an object");
+    }
+    return parse_plan_overrides(doc);
+}
+
+void validate_profile(std::string_view json_text) {
+    static_cast<void>(parse_profile(json_text, std::numeric_limits<double>::infinity()));
+}
+
+Profile load_profile(std::string_view json_text, double plan_length) {
+    if (!(plan_length > 0.0) || !std::isfinite(plan_length)) {
+        throw std::runtime_error("profile: plan_length must be positive and finite");
+    }
+    return parse_profile(json_text, plan_length);
 }
 
 // --- Elevation -----------------------------------------------------------------------------

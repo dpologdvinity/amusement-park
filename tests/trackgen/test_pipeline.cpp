@@ -2,7 +2,7 @@
  * @file test_pipeline.cpp
  * @brief Tests for `build_track_from_text`: the repository's OSM and profile files build a track
  *        of the right length with the profile's zones and markers, and malformed text throws
- *        `std::runtime_error`.
+ *        `std::runtime_error` (a malformed profile before the expensive plan fit).
  */
 #include <cmath>
 #include <stdexcept>
@@ -57,4 +57,21 @@ TEST_CASE("build_track_from_text throws runtime_error on malformed text") {
                     std::runtime_error);
     CHECK_THROWS_AS(build_track_from_text({.osm_geojson = osm, .profile_json = "{}"}),
                     std::runtime_error);
+}
+
+TEST_CASE("build_track_from_text checks the profile's shape before the OSM and the plan fit") {
+    // The plan fit takes seconds (about 30 under ASan), so a profile that can't load at any plan
+    // length is rejected first: the profile error wins even over an unusable OSM text.
+    for (const std::string profile :
+         {"{}", R"({"knots": [[0, 60, 0], [10, 1, 0]], "train": {"mu": 1}})",
+          R"({"knots": [[0, 60, 0], [10, 1, 0]], "zones": 3})"}) {
+        CAPTURE(profile);
+        try {
+            static_cast<void>(
+                build_track_from_text({.osm_geojson = "not json", .profile_json = profile}));
+            FAIL("accepted");
+        } catch (const std::runtime_error &err) {
+            CHECK(std::string(err.what()).starts_with("profile: "));
+        }
+    }
 }

@@ -96,6 +96,12 @@ struct Profile {
 /// @throws std::runtime_error describing the first problem found.
 std::vector<PlanOverride> load_plan_overrides(std::string_view json);
 
+/// Every check load_profile() makes on @p json except those against the plan length (every `sh`
+/// is only required to be non-negative). Cheap, so the pipeline runs it before the plan fit and
+/// a malformed profile is rejected in milliseconds rather than after the fit.
+/// @throws std::runtime_error describing the first problem found, as load_profile() would.
+void validate_profile(std::string_view json);
+
 /// Parse and validate @p json for a plan curve of length @p plan_length.
 ///
 /// Rejects, with a message naming the offending key and index (e.g. `knots[3].sh`): malformed

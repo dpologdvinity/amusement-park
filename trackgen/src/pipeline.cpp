@@ -14,6 +14,9 @@
 namespace coaster::trackgen {
 
 BuiltTrack build_track_from_text(const TrackSources &sources, const BankingOptions &opts) {
+    // Reject a malformed profile before the plan fit, which takes seconds: everything but the
+    // `sh` ranges can be checked without the plan length.
+    validate_profile(sources.profile_json);
     // The plan overrides move the raw OSM points, so they are read before the fit; the rest of
     // the profile needs the fitted plan length.
     const std::vector<PlanOverride> overrides = load_plan_overrides(sources.profile_json);
