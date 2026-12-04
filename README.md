@@ -46,19 +46,23 @@ marker with its `s`. Exit code 2 means a usage, I/O or validation error.
 
 ## Score a ride
 
-`calibrate` rides the baked track once from the station and prints the spec's section 8 scorecard
+`calibrate` builds the track in-process from the OSM export and the profile (the same
+`build_track_from_text` pipeline as `trackbuild`, so the track and the train always come from the
+same profile), rides it once from the station and prints the spec's section 8 scorecard
 (`id | hard | result | detail`) and the marker timeline (measured vs target time after the lift
 crest):
 
 ```sh
 build/native-release/tools/calibrate/calibrate \
-  --trk build/native-release/ride-of-steel.trk --profile data/ride-of-steel/profile.json
+  --osm docs/research/osm-track.geojson --profile data/ride-of-steel/profile.json --gates
 ```
 
-The physics invariants (C1 energy drift, C7 vertical g, C8 sustained lateral g, C9 g step, C10
-completion) are always hard; `--gates` also makes the calibration targets C3–C5 hard. C2 (top
-speed) is only reported: a 62.5 m drop can't physically lose the ~13% that 73 mph implies. Exit code
-1 means a hard check failed, 2 a usage, I/O or validation error. The same invariants run as
+The physics invariants (C1 energy drift, C7 vertical g, C8 sustained lateral g, C9 and C9-zones g
+step, C10 completion) are always hard; `--gates` also makes the calibration targets C3–C5 hard. C2
+(top speed) is only reported until better energy-loss data exists: with the sourced losses a
+62.5 m drop can't lose the ~13% that 73 mph implies. Exit code 1 means a hard check failed, 2 a
+usage, I/O, validation or track-build error (including a profile whose train stalls while the
+banking is solved). The same invariants run as
 `tools_tests` in `ctest`, and CI prints the scorecard.
 The first calibration pass, its scorecard and the targets still out of reach are in
 [docs/research/calibration-report.md](docs/research/calibration-report.md).
