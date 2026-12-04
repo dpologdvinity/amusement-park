@@ -215,6 +215,17 @@ TEST_CASE("trackgen profile: a valid profile round-trips every field") {
     CHECK(prof.plan_overrides[1].offset_m_left == 2.5);
 }
 
+TEST_CASE("trackgen profile: mu_r accepts the sourced polyurethane-wheel range [0.002, 0.015]") {
+    // US patent 6,598,919: PU coaster wheels on steel roll at 0.010-0.017 of the load (ruling
+    // T12-mu widened the range from an unsourced 0.006 cap).
+    for (const double mu_r : {0.002, 0.006, 0.010, 0.015}) {
+        CAPTURE(mu_r);
+        auto doc = valid_profile();
+        doc["train"]["mu_r"] = mu_r;
+        CHECK(load(doc).train.mu_r == mu_r);
+    }
+}
+
 TEST_CASE("trackgen profile: plan_overrides are optional and load before the plan is fitted") {
     auto doc = valid_profile();
     // load_plan_overrides needs no plan length: the overrides are applied before fit_plan.
@@ -327,7 +338,9 @@ TEST_CASE("trackgen profile: malformed profiles are rejected naming the key") {
     }
     SUBCASE("mu_r out of range") {
         auto doc = valid_profile();
-        doc["train"]["mu_r"] = 0.01;
+        doc["train"]["mu_r"] = 0.016;
+        check_rejects(doc, {"train", "mu_r"});
+        doc["train"]["mu_r"] = 0.0019;
         check_rejects(doc, {"train", "mu_r"});
     }
     SUBCASE("cda out of range") {

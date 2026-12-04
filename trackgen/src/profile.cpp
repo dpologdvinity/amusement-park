@@ -287,7 +287,8 @@ TrainParams parse_train(const json &doc) {
     train_number(obj, "rider_mass", out.rider_mass, 0.0, 200.0);
     train_number(obj, "car_pitch", out.car_pitch, 0.5, 10.0);
     train_number(obj, "com_offset", out.com_offset, -2.0, 2.0);
-    train_number(obj, "mu_r", out.mu_r, 0.002, 0.006);
+    // Sourced range: PU coaster wheels on steel roll at 0.010-0.017 (US patent 6,598,919).
+    train_number(obj, "mu_r", out.mu_r, 0.002, 0.015);
     train_number(obj, "cda", out.cda, 1.0, 2.0);
     train_number(obj, "air_density", out.air_density, 0.5, 2.0);
     train_number(obj, "gravity", out.gravity, 9.7, 9.9);
