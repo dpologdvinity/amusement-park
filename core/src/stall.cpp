@@ -20,9 +20,12 @@ constexpr std::uint8_t kind_bit(ZoneKind kind) {
 constexpr std::uint8_t kDrivingZones =
     kind_bit(ZoneKind::Chain) | kind_bit(ZoneKind::TireDrive) | kind_bit(ZoneKind::Station);
 
-/// kStallSeconds in whole simulator steps (rounded to nearest).
+/// kStallSeconds in simulator steps (0.5 s × 1000 steps/s is exactly 500).
 constexpr auto kStallSteps =
-    static_cast<std::int64_t>((StallDetector::kStallSeconds * Simulator::kStepRate) + 0.5);
+    static_cast<std::int64_t>(StallDetector::kStallSeconds * Simulator::kStepRate);
+static_assert(static_cast<double>(kStallSteps) ==
+                  StallDetector::kStallSeconds * Simulator::kStepRate,
+              "the stall window must be a whole number of steps");
 
 } // namespace
 

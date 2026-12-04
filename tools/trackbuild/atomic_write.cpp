@@ -5,13 +5,14 @@
  */
 #include "atomic_write.hpp"
 
+#include <dirent.h>
 #include <unistd.h>
 
 #include <cerrno>
 #include <cstddef>
-#include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <memory>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -34,15 +35,14 @@ void sync_parent_directory(const std::string &path) {
     if (dir.empty()) {
         dir = ".";
     }
-    // fopen rather than the variadic POSIX open(); POSIX lets a directory be opened read-only.
-    std::FILE *dir_file = std::fopen(dir.c_str(), "re");
-    if (dir_file == nullptr) {
+    // opendir/dirfd rather than the variadic POSIX open(); the handle closes itself.
+    const std::unique_ptr<DIR, int (*)(DIR *)> dir_handle(::opendir(dir.c_str()), &::closedir);
+    if (!dir_handle) {
         throw std::runtime_error("cannot open directory " + dir.string() +
                                  " to sync it: " + std::strerror(errno));
     }
-    const int synced = ::fsync(::fileno(dir_file));
+    const int synced = ::fsync(::dirfd(dir_handle.get()));
     const int saved = errno;
-    static_cast<void>(std::fclose(dir_file));
     if (synced != 0) {
         throw std::runtime_error("cannot sync directory " + dir.string() + ": " +
                                  std::strerror(saved));
@@ -68,7 +68,7 @@ void write_atomically(const std::string &path, const std::vector<std::uint8_t> &
         if (wrote <= 0) {
             // write() returning 0 for a non-empty buffer sets no errno, so don't report a stale
             // one from an earlier call.
-            const std::string why = wrote < 0 ? std::strerror(errno) : "no bytes written";
+            const char *why = wrote < 0 ? std::strerror(errno) : "no bytes written";
             ::close(file_desc);
             discard(tmp);
             throw std::runtime_error("cannot write " + tmp + ": " + why);
