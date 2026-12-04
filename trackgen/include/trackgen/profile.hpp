@@ -104,7 +104,8 @@ std::vector<PlanOverride> load_plan_overrides(std::string_view json);
 /// values coaster::validate_zone() refuses; duplicate marker names; unsorted or out-of-range bank
 /// override points; invalid `plan_overrides` (see load_plan_overrides); and train parameters
 /// outside the calibration ranges (`mu_r ∈ [0.002, 0.015]`, `cda ∈ [1, 2]` m², `car_mass_empty ∈
-/// [700, 1000]` kg) or otherwise unphysical.
+/// [700, 1000]` kg) or otherwise unphysical. `train.gravity`, if present, must be exactly standard
+/// gravity, 9.80665 m/s² (ruling FR-gravity: g is a model constant, not a calibration input).
 /// @throws std::runtime_error describing the first problem found.
 Profile load_profile(std::string_view json, double plan_length);
 

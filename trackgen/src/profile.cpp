@@ -291,7 +291,11 @@ TrainParams parse_train(const json &doc) {
     train_number(obj, "mu_r", out.mu_r, 0.002, 0.015);
     train_number(obj, "cda", out.cda, 1.0, 2.0);
     train_number(obj, "air_density", out.air_density, 0.5, 2.0);
-    train_number(obj, "gravity", out.gravity, 9.7, 9.9);
+    // Ruling FR-gravity: g is a model constant, not a calibration knob. The key stays accepted
+    // for explicitness, but only at the TrainParams default (standard gravity, 9.80665 m/s²).
+    if (obj.contains("gravity") && number(obj.at("gravity"), "train.gravity") != out.gravity) {
+        reject("train.gravity", "must be standard gravity, 9.80665 m/s² (or omitted)");
+    }
     return out;
 }
 

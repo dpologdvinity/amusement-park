@@ -226,6 +226,26 @@ TEST_CASE("trackgen profile: mu_r accepts the sourced polyurethane-wheel range [
     }
 }
 
+TEST_CASE("trackgen profile: gravity is pinned to standard gravity (ruling FR-gravity)") {
+    // g is a constant of the model, not a calibration knob: only 9.80665 m/s² is accepted.
+    auto doc = valid_profile();
+    doc["train"]["gravity"] = 9.80665;
+    CHECK(load(doc).train.gravity == 9.80665);
+    doc["train"].erase("gravity");
+    CHECK(load(doc).train.gravity == 9.80665); // the TrainParams default
+    for (const double gravity : {9.7, 9.8, 9.81, 9.9, 9.806650001}) {
+        CAPTURE(gravity);
+        doc["train"]["gravity"] = gravity;
+        check_rejects(doc, {"train", "gravity", "9.80665"});
+    }
+    // Air density stays a calibration input inside its validated range.
+    doc["train"].erase("gravity");
+    doc["train"]["air_density"] = 1.1;
+    CHECK(load(doc).train.air_density == 1.1);
+    doc["train"]["air_density"] = 2.5;
+    check_rejects(doc, {"train", "air_density"});
+}
+
 TEST_CASE("trackgen profile: plan_overrides are optional and load before the plan is fitted") {
     auto doc = valid_profile();
     // load_plan_overrides needs no plan length: the overrides are applied before fit_plan.
