@@ -14,8 +14,9 @@
  *  - G-step gating. Criterion 9 is geometry smoothness. Force zones step their force when a car
  *    enters or leaves (TireDrive and Brake by the share of cars inside, Chain and Station on/off),
  *    which jumps the longitudinal g with no geometry change at all. So a step only counts toward
- *    `max_g_step` when no zone acted before or after it; every other step counts toward the soft
- *    `max_zone_g_step`.
+ *    `max_g_step` (C9) when no zone acted before or after it; every other step counts toward
+ *    `max_zone_g_step` (C9-zones). Both gate with the same 0.5 g bound (ruling FR-P5); they are
+ *    kept apart so a failure says whether the geometry or a force zone caused the jump.
  */
 #include "calibrate/scorecard.hpp"
 
@@ -397,12 +398,12 @@ std::vector<Check> score(const RideRun &run, const BakedTrack &baked, bool calib
         "min vertical near crests: " + (airtime_detail.empty() ? "none" : airtime_detail) +
             " (< 0.3)");
 
-    // C8-C10 (always hard, except the zone g step).
+    // C8-C10 (always hard; C9-zones too, by ruling FR-P5).
     add(out, "C8", true, run.max_sustained_lateral_g <= kMaxLateralG,
         "max 0.5 s mean |lateral| " + fixed(run.max_sustained_lateral_g, 3) + " g (<= 0.3)");
     add(out, "C9", true, run.max_g_step <= kMaxGStep,
         "max g step, no zone acting " + fixed(run.max_g_step, 4) + " g (<= 0.5)");
-    add(out, "C9-zones", false, run.max_zone_g_step <= kMaxGStep,
+    add(out, "C9-zones", true, run.max_zone_g_step <= kMaxGStep,
         "max g step, zone acting " + fixed(run.max_zone_g_step, 4) + " g (<= 0.5)");
     add(out, "C10", true, run.completed, run.completed ? "stopped in the station" : run.failure);
     return out;

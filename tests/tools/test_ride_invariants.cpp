@@ -52,7 +52,7 @@ TEST_CASE("a full ride of the real track passes every physics invariant") {
     CHECK_MESSAGE(run.completed, run.failure);
     const auto checks = coaster::calibrate::score(run, baked, calibration_gates);
     // Pin the always-hard checks by id, so a dropped or relabelled check can't pass vacuously.
-    for (const char *id : {"C1", "C7-max", "C7-min", "C8", "C9", "C10"}) {
+    for (const char *id : {"C1", "C7-max", "C7-min", "C8", "C9", "C9-zones", "C10"}) {
         CAPTURE(id);
         const auto chk = std::ranges::find_if(
             checks, [&](const coaster::calibrate::Check &entry) { return entry.id == id; });

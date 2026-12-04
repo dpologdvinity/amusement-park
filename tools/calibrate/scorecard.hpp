@@ -11,8 +11,9 @@
  * pass/fail checks:
  *
  *  - always hard (physics invariants, spec section 7): C1 energy drift, C7 vertical g peaks,
- *    C8 sustained lateral g, C9 geometry g step, C10 completion;
- *  - always soft (printed only): C7 airtime on the hill crests, C9 g step while a force zone acts;
+ *    C8 sustained lateral g, C9 geometry g step, C9-zones g step while a force zone acts (ruling
+ *    FR-P5, same 0.5 g bound), C10 completion;
+ *  - always soft (printed only): C7 airtime on the hill crests;
  *  - always soft (reported, ruling T12-C2): C2 top speed, which a 62.5 m drop can't bring down
  *    to the published 73 mph (rolling resistance and drag take ~2% of the drop energy, 73 mph
  *    implies ~13%);
@@ -47,8 +48,9 @@ struct RideRun {
     /// Largest change of any g component between consecutive 1 ms steps, over the steps where no
     /// force zone acts and none started or stopped acting (the geometry's smoothness, C9).
     double max_g_step = 0.0;
-    /// The same over the remaining steps, where a zone acts or engages (soft; zones are force
-    /// elements, not geometry).
+    /// The same over the remaining steps, where a zone acts or engages (C9-zones; hard with the
+    /// same bound, ruling FR-P5, but reported apart because zones are force elements, not
+    /// geometry).
     double max_zone_g_step = 0.0;
     /// `|E_end − E_0| / E_0` of a separate lap with all dissipation off, started at the lift crest
     /// at 5 m/s and ended after one track length of travel; NaN if that run threw or hit the

@@ -219,7 +219,9 @@ Calibration may change **geometry and physical parameters within their stated ra
 If a target still can't be met, report the conflict rather than forcing it.
 
 **CI gating (my call):** physics invariants (criteria 1, 7, 8, 9, 10) are hard gates from day
-one. Calibration targets (2–6) are a printed scorecard until the first calibration pass is
+one. Criterion 9 is scored twice, as the g step with no force zone acting (`C9`, the geometry)
+and the g step while a zone acts or engages (`C9-zones`); both gate with the same 0.5 g bound
+(ruling FR-P5, 2026-12-03). Calibration targets (2–6) are a printed scorecard until the first calibration pass is
 accepted, and become hard gates after that. Criterion 2 is the exception (ruling T12-C2,
 2026-12-03). It stays a reported, soft check permanently, because a 62.5 m drop can't physically
 lose the 13% of energy that 73 mph implies (section 7, step 2).
@@ -236,7 +238,7 @@ lose the 13% of energy that 73 mph implies (section 7, step 2).
 | 6 ✓ | Plan-view deviation from OSM centreline | ≤ 5 m outside the station hairpin, except for deviations listed in the calibration report (section 7, priority 2) |
 | 7 ✓ | Rider vertical g | ≤ 4.5 g peak, ≥ −1.0 g peak (airtime present on hill crests: < 0.3 g) |
 | 8 ✓ | Rider lateral g on banked turns and helices | \|g_lat\| ≤ 0.3 g sustained |
-| 9 ✓ | Geometry smoothness | no rider-g step > 0.5 g between consecutive 1 ms steps |
+| 9 ✓ | Geometry smoothness | no rider-g step > 0.5 g between consecutive 1 ms steps, with or without a force zone acting (`C9` and `C9-zones`, both gated) |
 | 10 ✓ | Train completes the circuit and stops in the station | from dispatch, every run |
 | 11 | Owner rides it next to the video | "that's the ride" |
 

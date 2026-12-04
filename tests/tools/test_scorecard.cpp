@@ -1,9 +1,9 @@
 /**
  * @file test_scorecard.cpp
- * @brief Tests for the calibrate scorecard: every hard check flips exactly at its bound, the
- *        calibration targets C3–C5 only gate with `calibration_gates` (C2 never does), and
- * `run_ride` reports a stall, rather than looping, when a hill is taller than the lift (Review
- * Focus 2).
+ * @brief Tests for the calibrate scorecard: every hard check (C9-zones included, ruling FR-P5)
+ *        flips exactly at its bound, the calibration targets C3–C5 only gate with
+ *        `calibration_gates` (C2 never does), and `run_ride` reports a stall, rather than
+ *        looping, when a hill is taller than the lift (Review Focus 2).
  */
 #include <algorithm>
 #include <cmath>
@@ -107,6 +107,9 @@ TEST_CASE("the physics invariants are hard and fail just past their bounds") {
          [](RideRun &r) { r.max_sustained_lateral_g = 0.3 + kEps; }},
         {"C9", [](RideRun &r) { r.max_g_step = 0.5; },
          [](RideRun &r) { r.max_g_step = 0.5 + kEps; }},
+        // Ruling FR-P5: the g step while a force zone acts gates with the same 0.5 g bound.
+        {"C9-zones", [](RideRun &r) { r.max_zone_g_step = 0.5; },
+         [](RideRun &r) { r.max_zone_g_step = 0.5 + kEps; }},
     };
     for (const bool gates : {false, true}) {
         for (const Case &cse : cases) {
@@ -156,17 +159,14 @@ TEST_CASE("a non-finite energy drift or an incomplete ride fails its hard check"
     CHECK(find(checks, "C10").detail.find("STALL at s=300.0") != std::string::npos);
 }
 
-TEST_CASE("the soft checks never gate: airtime and the g step inside force zones") {
+TEST_CASE("the soft airtime check never gates") {
     const BakedTrack baked = marker_track();
     RideRun run = good_run();
     run.crest_min_vertical_g = {{"hill2_crest", 0.3}};
-    run.max_zone_g_step = 2.0;
     for (const bool gates : {false, true}) {
         const std::vector<Check> checks = score(run, baked, gates);
         CHECK_FALSE(find(checks, "C7-airtime").hard);
         CHECK_FALSE(find(checks, "C7-airtime").pass);
-        CHECK_FALSE(find(checks, "C9-zones").hard);
-        CHECK_FALSE(find(checks, "C9-zones").pass);
         CHECK(coaster::calibrate::hard_checks_pass(checks));
     }
     run.crest_min_vertical_g = {{"hill2_crest", 0.3 - kEps}};
