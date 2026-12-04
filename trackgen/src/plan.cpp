@@ -1186,6 +1186,35 @@ PlanPoint left_normal(PlanPoint from, PlanPoint target) {
     return {-delta_y / len, delta_x / len};
 }
 
+/// Sorted arcs in (seg_begin, seg_end) at which a densified override sample is wanted: each
+/// range contributes its ramp transitions (begin, begin + ramp, end - ramp, end), subdivided
+/// between them so spacing never exceeds kOverrideStep. Arcs may repeat (shared boundaries);
+/// the caller drops duplicates.
+std::vector<double> override_sample_arcs(const std::vector<PlanOverride> &overrides,
+                                         std::pair<double, double> segment) {
+    const auto [seg_begin, seg_end] = segment;
+    std::vector<double> arcs;
+    for (const PlanOverride &over : overrides) {
+        const double ramp = 0.25 * (over.osm_s_end - over.osm_s_begin);
+        const std::array<double, 4> knots{over.osm_s_begin, over.osm_s_begin + ramp,
+                                          over.osm_s_end - ramp, over.osm_s_end};
+        for (std::size_t j = 0; j + 1 < knots.size(); ++j) {
+            const double low = std::max(seg_begin, knots.at(j));
+            const double high = std::min(seg_end, knots.at(j + 1));
+            if (high <= low) {
+                continue;
+            }
+            const auto pieces = static_cast<std::size_t>(std::ceil((high - low) / kOverrideStep));
+            for (std::size_t k = 0; k <= pieces; ++k) {
+                arcs.push_back(
+                    low + ((high - low) * static_cast<double>(k) / static_cast<double>(pieces)));
+            }
+        }
+    }
+    std::sort(arcs.begin(), arcs.end());
+    return arcs;
+}
+
 } // namespace
 
 std::vector<PlanPoint> apply_plan_overrides(const std::vector<PlanPoint> &osm,
@@ -1221,27 +1250,25 @@ std::vector<PlanPoint> apply_plan_overrides(const std::vector<PlanPoint> &osm,
         const double shift = override_offset(overrides, arcs[i]);
         out.push_back({here.x + (shift * vertex_normal.x), here.y + (shift * vertex_normal.y)});
 
-        // Densify the part of segment (i, i + 1) that lies inside an override range.
+        // Densify the part of segment (i, i + 1) that lies inside an override range. Each
+        // range contributes its ramp transitions (begin, begin + ramp, end - ramp, end) and
+        // is subdivided between them so spacing never exceeds kOverrideStep; short ranges
+        // therefore still get samples on the plateau. Arcs are collected, sorted and
+        // deduplicated so a boundary shared by adjacent ranges is emitted once.
         const double seg_begin = arcs[i];
         const double seg_end = arcs[i + 1];
-        for (const PlanOverride &over : overrides) {
-            const double low = std::max(seg_begin, over.osm_s_begin);
-            const double high = std::min(seg_end, over.osm_s_end);
-            if (high <= low) {
-                continue;
+        const std::vector<double> sample_arcs =
+            override_sample_arcs(overrides, {seg_begin, seg_end});
+        double last_arc = seg_begin; // the vertex itself was emitted above
+        for (const double arc : sample_arcs) {
+            if (arc - last_arc < 1e-6 || seg_end - arc < 1e-6) {
+                continue; // duplicate of a prior sample, or the next vertex (emitted later)
             }
-            const auto pieces = static_cast<std::size_t>(std::ceil((high - low) / kOverrideStep));
-            for (std::size_t k = 0; k <= pieces; ++k) {
-                const double arc =
-                    low + ((high - low) * static_cast<double>(k) / static_cast<double>(pieces));
-                if (arc - seg_begin < 1e-6 || seg_end - arc < 1e-6) {
-                    continue; // the vertices themselves are emitted above
-                }
-                const double frac = (arc - seg_begin) / (seg_end - seg_begin);
-                const double off = override_offset(overrides, arc);
-                out.push_back({here.x + (frac * (next.x - here.x)) + (off * seg_normal.x),
-                               here.y + (frac * (next.y - here.y)) + (off * seg_normal.y)});
-            }
+            last_arc = arc;
+            const double frac = (arc - seg_begin) / (seg_end - seg_begin);
+            const double off = override_offset(overrides, arc);
+            out.push_back({here.x + (frac * (next.x - here.x)) + (off * seg_normal.x),
+                           here.y + (frac * (next.y - here.y)) + (off * seg_normal.y)});
         }
     }
     return out;

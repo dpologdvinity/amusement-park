@@ -420,3 +420,32 @@ TEST_CASE("trackgen plan: from_heading builds a closed circle and rejects an ope
     CHECK_THROWS_AS(static_cast<void>(find_plan_crossings(circle, 1e-20)), std::invalid_argument);
     CHECK(find_plan_crossings(circle).empty());
 }
+
+TEST_CASE("trackgen plan: short override ranges get ramp and plateau samples") {
+    // 100 m square, counter-clockwise: the left normal of the first side (+x) is +y.
+    const std::vector<PlanPoint> square{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}};
+    const PlanOverride over{.osm_s_begin = 10.0, .osm_s_end = 14.0, .offset_m_left = 4.0};
+    const auto moved = apply_plan_overrides(square, {over});
+    double max_offset = 0.0;
+    for (const PlanPoint &pt : moved) {
+        if (pt.x > 10.0 && pt.x < 14.0 && pt.y < 50.0) {
+            max_offset = std::max(max_offset, pt.y);
+        }
+    }
+    CHECK(max_offset == doctest::Approx(4.0)); // the plateau offset actually appears
+    for (std::size_t i = 1; i < moved.size(); ++i) {
+        CHECK(dist(moved[i - 1], moved[i]) <= 100.0 + 1e-9);
+    }
+}
+
+TEST_CASE("trackgen plan: adjacent overrides share one boundary point and fit") {
+    const std::vector<PlanPoint> square{{0.0, 0.0}, {100.0, 0.0}, {100.0, 100.0}, {0.0, 100.0}};
+    const std::vector<PlanOverride> overs{
+        {.osm_s_begin = 10.0, .osm_s_end = 30.0, .offset_m_left = 3.0},
+        {.osm_s_begin = 30.0, .osm_s_end = 50.0, .offset_m_left = -3.0}};
+    const auto moved = apply_plan_overrides(square, overs);
+    for (std::size_t i = 0; i < moved.size(); ++i) {
+        CHECK(dist(moved[i], moved[(i + 1) % moved.size()]) > 1e-6);
+    }
+    CHECK_NOTHROW(static_cast<void>(fit_plan(moved, {})));
+}
