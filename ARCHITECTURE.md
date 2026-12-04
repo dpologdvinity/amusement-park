@@ -19,9 +19,9 @@ data/ride-of-steel/profile.json ─┼─► track builder (C++) ─► baked tr
 | Component | Language | Responsibility |
 |---|---|---|
 | `core/` | C++20 library | Track representation, dynamics, rider-force computation. No I/O, no rendering. Builds natively and to WASM. |
-| `trackgen/` | C++20 library | Build-time track generation: loads the OSM plan and authored profile, fits the plan curve, solves banking, and bakes the `Track`. All file I/O lives here, never in `core/`. Uses the vendored nlohmann/json. |
-| `tools/trackbuild` | C++ CLI (native) | Turns OSM plan + authored profile into a baked, smooth, banked track. |
-| `tools/calibrate` | C++ CLI (native) | Runs a full ride headless and prints the element timeline, speeds, and g-forces against the spec targets. |
+| `trackgen/` | C++20 library | Build-time track generation on in-memory text: parses the OSM plan and authored profile, fits the plan curve, solves banking, and bakes the `Track`. `build_track_from_text` runs the whole chain. No file I/O: the CLIs read and write the files. Uses the vendored nlohmann/json. |
+| `tools/trackbuild` | C++ CLI (native) | Reads the OSM export and the profile, builds the track with `build_track_from_text`, and publishes the baked `.trk` atomically. The default build runs it to bake `build/<preset>/ride-of-steel.trk`. |
+| `tools/calibrate` | C++ CLI (native) | Reads the same two files, builds the track in-process with `build_track_from_text` (never from a `.trk`, so the track and the train come from one profile), rides it headless from the station, and prints the section 8 scorecard and the marker timeline. Exit 0 pass, 1 a hard check failed, 2 usage/validation/build error. |
 | `web/` | TypeScript, Vite, Three.js | Loads the WASM core and the baked track, steps the sim, and renders. |
 
 Currently implemented in `core/`: `Vec3`, the sampled closed `Track` (quintic Hermite `eval`, `wrap`),
@@ -46,14 +46,19 @@ every sample, and zones and markers converted from `sh` to `s` (`bake_sh_to_s`).
 derives the bank from physics: it simulates a lap from the station, takes the zero-lateral bank
 `atan2(f·l0, f·u0)` from the felt force at the simulated speeds, fills negative-g stretches from their
 neighbours, unwraps, smooths, clamps the roll rate, applies authored overrides, and re-bakes until the
-bank converges; `bank_function` turns the result into a periodic C2 spline for `bake_track`. The rest
-follows the [physics core plan](docs/plans/2026-12-01-physics-core.md).
+bank converges; `bank_function` turns the result into a periodic C2 spline for `bake_track`.
+`build_track_from_text` chains it all on in-memory text (`validate_profile` first, so a malformed
+profile fails before the slow fit; then plan overrides, OSM load, fit, `load_profile`,
+`solve_banking`, `bake_track`) and returns the baked track with its plan, profile and bank.
+A lap that stalls (`StallDetector` in `core/`, shared with `calibrate`) fails the build with
+`STALL at s=…`. The rest follows the [physics core plan](docs/plans/2026-12-01-physics-core.md).
 
 ## Module boundary rule
 
 **`core/` has no I/O.** No files, streams, or global state, and no third-party runtime
 dependencies (the standard library only). Loading and baking happen in `trackgen/` and `tools/`,
-which hand `core/` plain in-memory data. This keeps the core deterministic, unit-testable, and
+which hand `core/` plain in-memory data. Within those, `trackgen/` works on in-memory text too;
+only the `tools/` CLIs touch the filesystem. This keeps the core deterministic, unit-testable, and
 compilable to WASM unchanged.
 
 ## Conventions

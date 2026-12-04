@@ -11,21 +11,26 @@ Reproduce it with:
 ```sh
 cmake --preset native-release && cmake --build --preset native-release
 build/native-release/tools/calibrate/calibrate --gates \
-  --trk build/native-release/ride-of-steel.trk --profile data/ride-of-steel/profile.json
+  --osm docs/research/osm-track.geojson --profile data/ride-of-steel/profile.json
 ```
+
+`calibrate` builds the track from these two files in-process (ruling FR-calib), so the scored
+track always matches the profile that supplies the train. The tables below are regenerated from
+that run.
 
 ## Status: calibration gates on
 
 Every check that gates passes:
 
-- every always-hard physics check: C1 and C7–C10;
+- every always-hard physics check: C1, C7-max, C7-min, C8, C9, C9-zones (hard since ruling
+  FR-P5) and C10;
 - every calibration target that now gates: C3, all 10 timed C4 markers, and C5;
 - C6, which is checked with the plan fit.
 
 CI runs `calibrate --gates`, and `tests/tools/test_ride_invariants.cpp` sets
 `calibration_gates = true`.
 
-### C2 (top speed) is reported but never gated (ruling T12-C2)
+### C2 (top speed) is reported but not gated (rulings T12-C2 and FR-C2wording)
 
 The model's top speed is **75.6 mph**, against the published 73 ± 2. A 62.5 m drop can't
 physically get down to 73 mph:
@@ -38,11 +43,15 @@ physically get down to 73 mph:
 - The train's length and centre-of-mass offset remove about 2 mph more. That leaves about
   75.5 mph.
 
-The spec (sections 7 and 8) and the scorecard now record C2 as a permanently soft, reported
-check. Its detail text gives this reason.
+The spec (sections 7 and 8) and the scorecard record C2 as a soft, reported check until better
+energy-loss data exists. Its detail text gives this reason.
 
-RCDB lists the Maryland lift at 197 ft (60.0 m). If that figure is right, the 62.5 m drop anchor
-is too large, and the model would land near 74 mph. Changing the anchors is the owner's call.
+The published lift height doesn't change this. The agreed stat is the 62.5 m (205 ft) drop, and
+the profile anchors it from the 64.5 m heartline crest to the 2.0 m drop bottom. RCDB lists the
+Maryland lift at 197 ft (60.0 m) and other sources at 208 ft (63.4 m); that difference only moves
+the station's rail level relative to the drop bottom (with a 197 ft lift the drop bottom would sit
+about 2.5 m below the station, with 208 ft about 0.9 m above it). The drop, and so the top speed,
+stays the same.
 
 ## Scorecard
 
@@ -50,8 +59,8 @@ is too large, and the model would land near 74 mph. Changing the anchors is the 
 
 ```text
 id                   | hard | result | detail
-C1                   | yes  | PASS   | conservative-lap energy drift 1.00e-07 (< 1e-3)
-C2                   | no   | FAIL   | max speed 75.6 mph (73 +/- 2; never gated: a 62.5 m drop loses ~2% to rolling resistance and drag, not the ~13% 73 mph implies)
+C1                   | yes  | PASS   | conservative-lap energy drift 1.13e-07 (< 1e-3)
+C2                   | no   | FAIL   | max speed 75.6 mph (73 +/- 2; not gated until better energy-loss data exists: a 62.5 m drop loses ~2% to rolling resistance and drag, not the ~13% 73 mph implies)
 C3                   | yes  | PASS   | lead car on the chain 43.1 s (43 +/- 2)
 C4-drop_bottom       | yes  | PASS   | t_crest 8.37 s, target 9.5 +/- 2 s
 C4-hill2_crest       | yes  | PASS   | t_crest 16.84 s, target 16.0 +/- 2 s
@@ -69,7 +78,7 @@ C7-min               | yes  | PASS   | min vertical 0.058 g (>= -1.0)
 C7-airtime           | no   | FAIL   | min vertical near crests: hill2_crest 0.06 g, hill3_crest 0.18 g, hill4_crest 0.74 g, hill5_crest 0.20 g (< 0.3)
 C8                   | yes  | PASS   | max 0.5 s mean |lateral| 0.180 g (<= 0.3)
 C9                   | yes  | PASS   | max g step, no zone acting 0.0087 g (<= 0.5)
-C9-zones             | no   | PASS   | max g step, zone acting 0.2811 g (<= 0.5)
+C9-zones             | yes  | PASS   | max g step, zone acting 0.2811 g (<= 0.5)
 C10                  | yes  | PASS   | stopped in the station
 ```
 
@@ -90,7 +99,7 @@ Times are seconds after the lift crest (`t_crest`).
 | hill2_crest | 244.3 | 16.84 | 16.0 | +0.84 | 17.1 |
 | turnaround_begin | 350 | 23.34 | 24.5 | −1.16 | 23.7 |
 | turnaround_end | 677.7 | 35.74 | 36.5 | −0.76 | 36.9 |
-| hill3_crest | 793.0 | 41.43 | 42.0 | −0.57 | 42.7 |
+| hill3_crest | 794.3 | 41.43 | 42.0 | −0.57 | 42.7 |
 | finale_begin | 890.7 | 46.90 | 45.5 | +1.40 | 47.3 |
 | finale_end | 1134.7 | 58.42 | 59.5 | −1.08 | 58.7 |
 | hill4_crest | 1169.3 | 61.02 | 62.3 | −1.28 | 62.3 |
@@ -113,7 +122,7 @@ Where the markers sit:
 | `cda` | 1.5 m² | [1.0, 2.0] | Interior (the spec's initial value). |
 | `car_mass_empty` | 850 kg | [700, 1000] | Interior (the spec's initial value). Riders add 4 × 75 kg per car. |
 | Chain `target_speed` | 3.4 m/s | — | See below. |
-| Brake zones | `sh` 1244–1262 (to 4 m/s) and 1263–1280 (to 1.5 m/s), 60 kN each | — | On level track after the hop. The video shows the train "falling straight to the brake zone". |
+| Brake zones | `sh` 1244–1262 (to 4 m/s) and 1263–1280 (to 1.5 m/s), 60 kN each | — | After the hop. Brake 1 is on the descent: it drops about 5.4 m, from 6.9 m to 1.5 m. Brake 2 eases from 1.4 m onto the level 1.1 m station grade by `sh` 1270. The video shows the train "falling straight to the brake zone". |
 
 The chain setpoint: 136.6 m of lift travel over 43 s averages 3.18 m/s. The chain's
 proportional law droops about 0.2 m/s under the lift's load, so a setpoint of 3.4 m/s measures
@@ -132,11 +141,12 @@ Heights are heartline heights above the station rail level.
 | First drop | 0–65 | 68° max; bottom 2.0 m (anchors) | The pull-out runs through OSM's right turn. |
 | Hill 2 | 244 | 55.3 m | "Tall hill", strong airtime (0.06 g at the crest). |
 | Turnaround (540° right helix) | 340–660 | 2.9 → 16.0 m | "Long sweeping right turn close to the ground". It clears its own crossing by 8.1 m. |
-| Hill 3 | 793 | 32.9 m | "Big hill" beside the lift, with airtime (0.18 g). |
+| Hill 3 | 794 | 32.9 m | "Big hill" beside the lift, with airtime (0.18 g). |
 | Finale (500° left helix) | 880–1112 | 3.2 → 14.5 m | Low among the piers. It clears its own crossing by 6.5 m. |
 | Hill 4 (twisted hill) | 1169 | 23.7 m | Crest on the S-bend's inflection. |
 | Dip, then hop (hill 5) | 1214, 1224 | 10.6 m, then 11.3 m | A small hop, then down to the brakes. |
-| Brake run, station | 1244–1320 | 1.1 m (level) | |
+| Brake run | 1244–1280 | 6.9 → 1.1 m | Brake 1 (1244–1262) descends about 5.4 m to 1.5 m; brake 2 (1263–1280) eases onto the station level by 1270. |
+| Station | 1281.5–1319.6 | 1.1 m (level) | |
 
 Task 2's answers, as applied:
 
