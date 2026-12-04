@@ -1179,11 +1179,11 @@ void check_overrides(const std::vector<PlanOverride> &overrides, double loop_len
 }
 
 /// Unit left normal of the direction @p from -> @p to.
-PlanPoint left_normal(PlanPoint from, PlanPoint to) {
-    const double dx = to.x - from.x;
-    const double dy = to.y - from.y;
-    const double len = std::hypot(dx, dy);
-    return {-dy / len, dx / len};
+PlanPoint left_normal(PlanPoint from, PlanPoint target) {
+    const double delta_x = target.x - from.x;
+    const double delta_y = target.y - from.y;
+    const double len = std::hypot(delta_x, delta_y);
+    return {-delta_y / len, delta_x / len};
 }
 
 } // namespace
@@ -1225,15 +1225,15 @@ std::vector<PlanPoint> apply_plan_overrides(const std::vector<PlanPoint> &osm,
         const double seg_begin = arcs[i];
         const double seg_end = arcs[i + 1];
         for (const PlanOverride &over : overrides) {
-            const double lo = std::max(seg_begin, over.osm_s_begin);
-            const double hi = std::min(seg_end, over.osm_s_end);
-            if (hi <= lo) {
+            const double low = std::max(seg_begin, over.osm_s_begin);
+            const double high = std::min(seg_end, over.osm_s_end);
+            if (high <= low) {
                 continue;
             }
-            const auto pieces = static_cast<std::size_t>(std::ceil((hi - lo) / kOverrideStep));
+            const auto pieces = static_cast<std::size_t>(std::ceil((high - low) / kOverrideStep));
             for (std::size_t k = 0; k <= pieces; ++k) {
                 const double arc =
-                    lo + ((hi - lo) * static_cast<double>(k) / static_cast<double>(pieces));
+                    low + ((high - low) * static_cast<double>(k) / static_cast<double>(pieces));
                 if (arc - seg_begin < 1e-6 || seg_end - arc < 1e-6) {
                     continue; // the vertices themselves are emitted above
                 }
