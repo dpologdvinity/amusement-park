@@ -18,7 +18,7 @@
 - The heartline sits `h = 1.1 m` above the rail. Profile `z` values are **heartline** heights above the station rail level, so the station heartline is `z = 1.1`.
 - Fixed anchors: lift crest rail 63.4 m (heartline 64.5), drop 62.5 m (drop-bottom heartline 2.0), max drop angle 68°.
 - Integrator: fixed `dt = 0.001 s`, RK4, deterministic.
-- Parameter ranges that calibration must not leave: `mu_r ∈ [0.002, 0.006]`, `cda ∈ [1.0, 2.0] m²`. Car mass 850 kg empty plus 4 × 75 kg riders, with empty mass tunable within [700, 1000] kg.
+- Parameter ranges that calibration must not leave: `mu_r ∈ [0.002, 0.015]`, `cda ∈ [1.0, 2.0] m²`. The `mu_r` cap was widened from an unsourced 0.006 by ruling T12-mu. The new value is sourced: polyurethane coaster wheels on steel have a rolling resistance of 0.010–0.017 of the load, per US patent 6,598,919 (medium confidence). Car mass 850 kg empty plus 4 × 75 kg riders, with empty mass tunable within [700, 1000] kg.
 - Anti-goal: no forces, speed overrides or keyframes added to hit timing. Timing comes only from geometry and the parameters within their ranges.
 - Conflict priority (owner): physics > video > map (spec section 7).
 - Repo rules: Conventional Commits; every file gets a header docstring; no absolute home paths in any file; POV footage stays in gitignored `docs/research/raw/`.

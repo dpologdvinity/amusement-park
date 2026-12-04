@@ -157,9 +157,13 @@ car. Car *i* sits at `s - d_i`.
   expressed in the car frame as vertical, lateral, and longitudinal components. It is computed
   exactly from the track derivatives as `p̈_r = p_r''·ṡ² + p_r'·s̈`.
 - **Parameters** (initial values, to be tuned within plausible physical ranges): car mass
-  850 kg empty plus 4 × 75 kg riders, ρ = 1.2 kg/m³, μ_r ≈ 0.002–0.006, `C_dA` ≈ 1.0–2.0 m²,
+  850 kg empty plus 4 × 75 kg riders, ρ = 1.2 kg/m³, μ_r ≈ 0.002–0.015, `C_dA` ≈ 1.0–2.0 m²,
   heartline `h` ≈ 1.1 m, car pitch ≈ 2.5 m. Each tuned value must stay inside its stated range;
   section 7 explains how.
+  The μ_r range was widened on 2026-12-03 from an unsourced 0.002–0.006. Rolling resistance of
+  polyurethane coaster wheels on steel is 0.010–0.017 of the load, according to US patent 6,598,919
+  (<https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6598919>). That source is
+  medium confidence. The upper bound, 0.015, sits inside that band.
 
 ### 6.4 Frontend
 
@@ -192,9 +196,11 @@ Unknowns: hill heights, exact lift-start position, μ_r, `C_dA`, chain speed, an
 They are fitted against the targets in section 8 with `tools/calibrate`:
 
 1. Chain speed is set from the video: lift travel length divided by about 43 s on the chain.
-2. `μ_r` and `C_dA` are tuned, within their ranges, until the maximum train speed is about
-   73 mph. The train's centre of mass never drops the full 62.5 m, and that alone accounts
-   for part of the gap from the frictionless 78 mph.
+2. `μ_r` and `C_dA` are tuned, within their ranges, against the timeline. The maximum train
+   speed is reported against the published 73 mph but isn't gated. Rolling resistance and drag
+   remove only about 2% of the drop energy before the bottom, and the train's centre of mass
+   never drops the full 62.5 m. Together these leave the model at about 76 mph, so the 13% loss
+   implied by 73 mph can't be reached physically from a 62.5 m drop.
 3. Hill heights and helix elevations are tuned until the crest-relative element times match the
    video timeline.
 4. Banking is recomputed after every geometry change (6.2), and the loop repeats until it is stable.
@@ -214,14 +220,16 @@ If a target still can't be met, report the conflict rather than forcing it.
 
 **CI gating (my call):** physics invariants (criteria 1, 7, 8, 9, 10) are hard gates from day
 one. Calibration targets (2–6) are a printed scorecard until the first calibration pass is
-accepted, and become hard gates after that.
+accepted, and become hard gates after that. Criterion 2 is the exception (ruling T12-C2,
+2026-12-03). It stays a reported, soft check permanently, because a 62.5 m drop can't physically
+lose the 13% of energy that 73 mph implies (section 7, step 2).
 
 ## 8. Success criteria (automated where marked ✓)
 
 | # | Criterion | Target |
 |---|---|---|
 | 1 ✓ | Energy conservation, dissipation off | drift < 0.1% over one circuit |
-| 2 ✓ | Maximum train speed `ṡ` over the circuit. This is the published "top speed"; it occurs when the train's centre of mass is lowest, in or just after the first valley. | 73 ± 2 mph |
+| 2 ✓ | Maximum train speed `ṡ` over the circuit. This is the published "top speed"; it occurs when the train's centre of mass is lowest, in or just after the first valley. | 73 ± 2 mph (reported, not gated) |
 | 3 ✓ | Lift duration on chain | 43 ± 2 s |
 | 4 ✓ | Crest-relative element times vs `pov-timeline.md` `t_crest` (drop bottom 9.5, Hill 2 crest 16, turnaround 24.5–36.5, Hill 3 crest 42, finale 45.5–59.5, brakes 66.5) | each within ± 2 s |
 | 5 ✓ | Total 3D track length | 1,640 ± 50 m |
