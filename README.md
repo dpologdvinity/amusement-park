@@ -36,12 +36,12 @@ The default build bakes `build/<preset>/ride-of-steel.trk` from the OSM plan and
 profile (it re-bakes when either file or `trackbuild` changes). To run the tool by hand:
 
 ```sh
-build/native-release/tools/trackbuild/trackbuild \
+build/native-debug/tools/trackbuild/trackbuild \
   --osm docs/research/osm-track.geojson --profile data/ride-of-steel/profile.json \
   --out /tmp/r.trk --report
 ```
 
-`--report` prints the length, sample count, banking iterations, max bank and every zone and
+`--report` prints the length, sample count, banking grid size, banking iterations, max bank and every zone and
 marker with its `s`. Exit code 2 means a usage, I/O or validation error.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md).

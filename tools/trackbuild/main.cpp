@@ -9,9 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <exception>
-#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <numbers>
@@ -20,9 +18,8 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
-#include <system_error>
-#include <vector>
 
+#include "atomic_write.hpp"
 #include "trackgen/pipeline.hpp"
 
 namespace {
@@ -48,29 +45,6 @@ std::string read_file(const std::string &path) {
         throw std::runtime_error("error reading " + path);
     }
     return buf.str();
-}
-
-/// Write @p bytes to `<path>.tmp` then rename over @p path, so a failure leaves no partial file.
-void write_atomically(const std::string &path, const std::vector<std::uint8_t> &bytes) {
-    const std::string tmp = path + ".tmp";
-    {
-        std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-        const std::string data(bytes.begin(), bytes.end());
-        out << data;
-        out.flush();
-        if (!out) {
-            std::error_code ignored;
-            std::filesystem::remove(tmp, ignored);
-            throw std::runtime_error("cannot write " + tmp);
-        }
-    }
-    std::error_code err;
-    std::filesystem::rename(tmp, path, err);
-    if (err) {
-        std::error_code ignored;
-        std::filesystem::remove(tmp, ignored);
-        throw std::runtime_error("cannot rename " + tmp + " to " + path + ": " + err.message());
-    }
 }
 
 /// @throws std::invalid_argument on an unknown flag, a missing value or a missing required flag.
@@ -127,7 +101,8 @@ void print_report(const coaster::trackgen::BuiltTrack &built, std::ostream &out)
         max_bank = std::max(max_bank, std::abs(bank));
     }
     out << "length_m " << track.length() << '\n'
-        << "samples " << built.banking.bank_rad.size() << '\n'
+        << "samples " << track.samples().size() << '\n'
+        << "banking_grid " << built.banking.bank_rad.size() << '\n'
         << "banking_iterations " << built.banking.iterations << '\n'
         << "max_bank_deg " << max_bank * 180.0 / std::numbers::pi << '\n';
     for (const auto &zone : built.baked.zones) {
@@ -148,7 +123,7 @@ int main(int argc, char **argv) {
         const std::string profile_text = read_file(args.profile);
         const auto built = coaster::trackgen::build_track_from_text(
             {.osm_geojson = osm_text, .profile_json = profile_text});
-        write_atomically(args.out, coaster::serialize_baked(built.baked));
+        trackbuild::write_atomically(args.out, coaster::serialize_baked(built.baked));
         if (args.report) {
             print_report(built, std::cout);
         }
