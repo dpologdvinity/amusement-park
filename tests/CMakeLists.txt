@@ -24,9 +24,15 @@ target_compile_definitions(trackgen_tests PRIVATE REPO_ROOT="${CMAKE_SOURCE_DIR}
 doctest_discover_tests(trackgen_tests)
 
 # The baked real track comes from the build-time custom target in the top-level CMakeLists.
-add_executable(tools_tests tools/test_trackbuild.cpp tools/test_atomic_write.cpp)
-target_link_libraries(tools_tests PRIVATE coaster_core trackbuild_io)
-target_include_directories(tools_tests PRIVATE ${PROJECT_SOURCE_DIR}/third_party)
-target_compile_definitions(tools_tests PRIVATE RIDE_TRK_PATH="${RIDE_TRK_PATH}")
+# The scorecard tests also bake edited profiles in-process, so they share the trackgen fixtures.
+add_executable(tools_tests tools/test_trackbuild.cpp tools/test_atomic_write.cpp
+                           tools/test_scorecard.cpp tools/test_ride_invariants.cpp
+                           trackgen/fixtures.cpp)
+target_link_libraries(tools_tests PRIVATE coaster_scorecard coaster_trackgen coaster_test_support
+                                          trackbuild_io)
+target_include_directories(tools_tests PRIVATE ${PROJECT_SOURCE_DIR}/third_party
+                                               ${CMAKE_CURRENT_SOURCE_DIR}/trackgen)
+target_compile_definitions(tools_tests PRIVATE RIDE_TRK_PATH="${RIDE_TRK_PATH}"
+                                               REPO_ROOT="${CMAKE_SOURCE_DIR}")
 add_dependencies(tools_tests ride_of_steel_trk)
 doctest_discover_tests(tools_tests)
