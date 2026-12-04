@@ -30,4 +30,18 @@ cmake --build --preset native-debug
 ctest --preset native-debug --output-on-failure
 ```
 
+## Build the track
+
+The default build bakes `build/<preset>/ride-of-steel.trk` from the OSM plan and the elevation
+profile (it re-bakes when either file or `trackbuild` changes). To run the tool by hand:
+
+```sh
+build/native-debug/tools/trackbuild/trackbuild \
+  --osm docs/research/osm-track.geojson --profile data/ride-of-steel/profile.json \
+  --out /tmp/r.trk --report
+```
+
+`--report` prints the length, sample count, banking grid size, banking iterations, max bank and every zone and
+marker with its `s`. Exit code 2 means a usage, I/O or validation error.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md).

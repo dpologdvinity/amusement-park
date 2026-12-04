@@ -12,4 +12,17 @@ add_compile_options(-Wall -Wextra -Wpedantic -Werror -Wconversion -Wshadow)
 enable_testing()
 add_subdirectory(core)
 add_subdirectory(trackgen)
+add_subdirectory(tools)
+
+# Build-time bake of the real track: re-runs exactly when trackbuild, the profile or the OSM
+# export change. Tests that need it read RIDE_TRK_PATH and depend on ride_of_steel_trk.
+set(RIDE_TRK_PATH ${CMAKE_BINARY_DIR}/ride-of-steel.trk)
+add_custom_command(
+  OUTPUT ${RIDE_TRK_PATH}
+  COMMAND trackbuild --osm ${CMAKE_SOURCE_DIR}/docs/research/osm-track.geojson
+          --profile ${CMAKE_SOURCE_DIR}/data/ride-of-steel/profile.json --out ${RIDE_TRK_PATH}
+  DEPENDS trackbuild ${CMAKE_SOURCE_DIR}/data/ride-of-steel/profile.json
+          ${CMAKE_SOURCE_DIR}/docs/research/osm-track.geojson
+  COMMENT "Baking ride-of-steel.trk")
+add_custom_target(ride_of_steel_trk ALL DEPENDS ${RIDE_TRK_PATH})
 add_subdirectory(tests)

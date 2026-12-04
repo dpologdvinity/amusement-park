@@ -1,0 +1,37 @@
+/**
+ * @file pipeline.hpp
+ * @brief The whole track-build chain on in-memory text: OSM GeoJSON + profile JSON in, baked
+ *        track out. Shared by the `trackbuild` CLI and the calibration tool; it does no file I/O.
+ *
+ * Chain: `load_osm_plan` -> `fit_plan` -> `load_profile` -> `solve_banking` -> `bake_track`
+ * with the solved bank.
+ */
+#pragma once
+
+#include <string_view>
+
+#include "coaster/baked.hpp"
+#include "trackgen/banking.hpp"
+#include "trackgen/profile.hpp"
+
+namespace coaster::trackgen {
+
+/// The two input texts, bundled so they can't be passed in the wrong order.
+struct TrackSources {
+    std::string_view osm_geojson;  ///< OSM export (`docs/research/osm-track.geojson` contents).
+    std::string_view profile_json; ///< Ride profile (`data/ride-of-steel/profile.json` contents).
+};
+
+/// Everything the pipeline produced; the profile and banking are kept for reports.
+struct BuiltTrack {
+    coaster::BakedTrack baked;
+    Profile profile;
+    BankingResult banking;
+};
+
+/// Build the track from the texts in @p sources.
+/// @throws std::runtime_error on malformed input or a failed fit/bake/solve; other standard
+///         exceptions (e.g. std::invalid_argument) from the stages propagate unchanged.
+BuiltTrack build_track_from_text(const TrackSources &sources, const BankingOptions &opts = {});
+
+} // namespace coaster::trackgen
