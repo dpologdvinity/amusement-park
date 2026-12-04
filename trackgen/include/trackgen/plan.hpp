@@ -106,8 +106,11 @@ inline constexpr double kMaxPlanOverrideOffset = 30.0;
 /// `offset_m_left · w(a)`, where `a` is the point's arc length along the closed polyline from
 /// point 0 and `w` is a cosine-ramped plateau: 0 outside `[b, e]`, rising as
 /// `½(1 − cos(π(a − b)/r))` over the first `r = (e − b)/4`, 1 in the middle half, and falling
-/// symmetrically over the last quarter. So the offset, its slope and its curvature start and end
-/// at zero and the fit stays G2. Polyline segments overlapping a range get extra points at most
+/// symmetrically over the last quarter. So the offset and its slope start and end at zero, but
+/// its second derivative does not: `w'' = ½(π/r)²` at the outer end of each ramp (and `−½(π/r)²`
+/// at the inner end), so the moved points carry a curvature step of up to
+/// `|offset_m_left|·½(π/r)²` there. fit_plan's curve is G2 whatever it is given, so this only
+/// shapes what it fits. Polyline segments overlapping a range get extra points at most
 /// 5 m apart inside it (sparse OSM straights would otherwise skip the ramps); vertices use the
 /// bisector of their two segments as the normal. Points outside every range are returned
 /// unchanged, in order. A range can't span the loop seam (OSM point 0, the lift crest): it must
