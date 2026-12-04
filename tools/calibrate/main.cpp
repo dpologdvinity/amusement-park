@@ -1,20 +1,22 @@
 /**
  * @file main.cpp
- * @brief `calibrate --trk <file.trk> --profile <json> [--gates]`: ride the baked track once and
- *        print the spec section 8 scorecard (`id | hard | PASS/FAIL | detail`), then the marker
- *        timeline (measured vs target `t_crest`). Simulation and scoring live in scorecard.cpp;
- *        this file only parses arguments and does the file I/O.
+ * @brief `calibrate --osm <geojson> --profile <json> [--gates]`: build the track from the OSM
+ *        export and the profile, ride it once and print the spec section 8 scorecard
+ *        (`id | hard | PASS/FAIL | detail`), then the marker timeline (measured vs target
+ *        `t_crest`). The build is `trackgen::build_track_from_text` and simulation and scoring
+ *        live in scorecard.cpp; this file only parses arguments and does the file I/O.
  *
- * The profile supplies the train parameters (the .trk carries geometry, zones and markers). It is
- * validated against the track's 3D length, an upper bound on the plan length since `s ≥ sh`.
- * `--gates` makes the calibration targets (C2–C5) hard; the physics invariants always are.
+ * The track is always built in-process from the same profile that supplies the train (ruling
+ * FR-calib): there is no `--trk` input, so a stale baked track can never be scored against a
+ * newer profile. `--gates` makes the calibration targets C3–C5 hard; the physics invariants
+ * always are, and C2 (top speed) is reported, not gated, until better energy-loss data exists.
  *
- * Exit codes: 0 every hard check passes; 1 a hard check fails; 2 usage, I/O or validation error
- * (one line on stderr).
+ * Exit codes: 0 every hard check passes; 1 a hard check fails; 2 usage, I/O, validation or
+ * track-build error (one line on stderr; a profile whose train can't finish a banking lap, e.g. a
+ * hill taller than the lift, is reported here as `STALL at s=…`).
  */
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <exception>
 #include <fstream>
 #include <iomanip>
@@ -28,7 +30,7 @@
 
 #include "calibrate/scorecard.hpp"
 #include "coaster/baked.hpp"
-#include "trackgen/profile.hpp"
+#include "trackgen/pipeline.hpp"
 
 namespace {
 
@@ -36,7 +38,7 @@ constexpr int kHardFailExit = 1;
 constexpr int kUsageExit = 2;
 
 struct Args {
-    std::string trk;
+    std::string osm;
     std::string profile;
     bool gates = false;
 };
@@ -65,8 +67,8 @@ Args parse_args(std::span<char *> argv) {
             continue;
         }
         std::string *target = nullptr;
-        if (flag == "--trk") {
-            target = &args.trk;
+        if (flag == "--osm") {
+            target = &args.osm;
         } else if (flag == "--profile") {
             target = &args.profile;
         }
@@ -78,8 +80,8 @@ Args parse_args(std::span<char *> argv) {
         }
         *target = argv[++i];
     }
-    if (args.trk.empty() || args.profile.empty()) {
-        throw std::invalid_argument("usage: calibrate --trk <file.trk> --profile <json> [--gates]");
+    if (args.osm.empty() || args.profile.empty()) {
+        throw std::invalid_argument("usage: calibrate --osm <geojson> --profile <json> [--gates]");
     }
     return args;
 }
@@ -127,16 +129,15 @@ void print_timeline(const coaster::calibrate::RideRun &run, const coaster::Baked
 int main(int argc, char **argv) {
     try {
         const Args args = parse_args(std::span<char *>(argv, static_cast<std::size_t>(argc)));
-        const std::string trk = read_file(args.trk);
-        const std::vector<std::uint8_t> bytes(trk.begin(), trk.end());
-        const coaster::BakedTrack baked = coaster::parse_baked(bytes);
-        const auto profile =
-            coaster::trackgen::load_profile(read_file(args.profile), baked.track.length());
+        const std::string osm_text = read_file(args.osm);
+        const std::string profile_text = read_file(args.profile);
+        const auto built = coaster::trackgen::build_track_from_text(
+            {.osm_geojson = osm_text, .profile_json = profile_text});
 
-        const auto run = coaster::calibrate::run_ride(baked, profile.train);
-        const auto checks = coaster::calibrate::score(run, baked, args.gates);
+        const auto run = coaster::calibrate::run_ride(built.baked, built.profile.train);
+        const auto checks = coaster::calibrate::score(run, built.baked, args.gates);
         print_scorecard(checks, std::cout);
-        print_timeline(run, baked, std::cout);
+        print_timeline(run, built.baked, std::cout);
         return coaster::calibrate::hard_checks_pass(checks) ? 0 : kHardFailExit;
     } catch (const std::exception &err) {
         std::cerr << "calibrate: " << err.what() << '\n';

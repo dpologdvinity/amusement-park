@@ -69,7 +69,8 @@ struct LapRecord {
 ///         non-positive roll rate, tolerance or iteration count, or, without a Station zone, a
 ///         `start_sh` outside the plan).
 /// @throws std::runtime_error if the bank has not converged after `max_iters` passes, a lap
-///         simulation runs past 600 simulated seconds, the felt force points out of the seat
+///         simulation stalls (`STALL at s=…`, see record_first_pass) or runs past 600 simulated
+///         seconds, the felt force points out of the seat
 ///         everywhere, or the solved bank winds a whole turn round the loop; also anything
 ///         bake_track and the Simulator throw.
 BankingResult solve_banking(const PlanCurve &plan, const Profile &profile,
@@ -88,8 +89,10 @@ std::function<double(double)> bank_function(const BankingResult &result);
 /// points never reached are flagged in `reached` (solve_banking fills them from their
 /// neighbours, like the negative-g stretches).
 /// @throws std::invalid_argument if @p samples is below 4.
-/// @throws std::runtime_error if neither happens within 600 simulated seconds; also anything
-///         the Simulator throws.
+/// @throws std::runtime_error naming `STALL at s=…` if the train stalls by the calibrate rule
+///         (StallDetector: `v ≤ 0` for over 0.5 s with no Chain, TireDrive or Station zone
+///         acting, e.g. rolling back from a hill it can't clear), or if neither ending happens
+///         within 600 simulated seconds; also anything the Simulator throws.
 LapRecord record_first_pass(const BakedTrack &baked, std::size_t samples, const TrainParams &train,
                             double start_s);
 

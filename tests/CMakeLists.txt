@@ -36,3 +36,32 @@ target_compile_definitions(tools_tests PRIVATE RIDE_TRK_PATH="${RIDE_TRK_PATH}"
                                                REPO_ROOT="${CMAKE_SOURCE_DIR}")
 add_dependencies(tools_tests ride_of_steel_trk)
 doctest_discover_tests(tools_tests)
+
+# CLI contract of calibrate: it builds the track in-process from --osm and --profile (there is no
+# --trk, so a stale .trk can never be scored against a newer profile), and a usage or validation
+# error exits 2 with one line on stderr. A profile that isn't one (here the OSM export) must be
+# rejected before the expensive plan fit.
+set(REPO_OSM ${CMAKE_SOURCE_DIR}/docs/research/osm-track.geojson)
+set(REPO_PROFILE ${CMAKE_SOURCE_DIR}/data/ride-of-steel/profile.json)
+foreach(
+  cli_case IN
+  ITEMS "rejects --trk|--trk|ride.trk|--profile|${REPO_PROFILE}@unknown argument --trk"
+        "needs --osm|--profile|${REPO_PROFILE}@usage: calibrate --osm <geojson> --profile <json>"
+        "reports an unreadable file|--osm|no-such.geojson|--profile|${REPO_PROFILE}@cannot read"
+        "rejects a malformed profile|--osm|${REPO_OSM}|--profile|${REPO_OSM}@calibrate: profile:")
+  string(FIND "${cli_case}" "|" name_end)
+  string(SUBSTRING "${cli_case}" 0 ${name_end} cli_name)
+  math(EXPR args_begin "${name_end} + 1")
+  string(SUBSTRING "${cli_case}" ${args_begin} -1 cli_rest)
+  string(FIND "${cli_rest}" "@" args_end)
+  string(SUBSTRING "${cli_rest}" 0 ${args_end} cli_args)
+  math(EXPR regex_begin "${args_end} + 1")
+  string(SUBSTRING "${cli_rest}" ${regex_begin} -1 cli_regex)
+  add_test(NAME "calibrate cli: ${cli_name}"
+           COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:calibrate> "-DARGS=${cli_args}"
+                   -DEXPECT_EXIT=2 "-DEXPECT_STDERR=${cli_regex}" -P
+                   ${CMAKE_CURRENT_SOURCE_DIR}/tools/expect_exit.cmake)
+endforeach()
+# Rejected by the up-front profile shape check, so it never reaches the plan fit (about 30 s
+# under ASan); the cap is generous for a JSON parse.
+set_tests_properties("calibrate cli: rejects a malformed profile" PROPERTIES TIMEOUT 10)

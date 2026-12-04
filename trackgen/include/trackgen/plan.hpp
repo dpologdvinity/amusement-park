@@ -88,6 +88,39 @@ class PlanCurve {
     PlanPoint gap_{0.0, 0.0}; ///< Closure gap spread over the loop (see from_heading).
 };
 
+/// A calibrated departure from the OSM centreline (spec section 7, priority 2: the video wins
+/// over the map). Keyed by horizontal distance along the *raw* OSM polyline from the lift crest
+/// (OSM point 0), not by the fitted `sh`, so applying it doesn't depend on the fit it feeds.
+struct PlanOverride {
+    double osm_s_begin = 0.0;   ///< Start of the range along the OSM polyline (m).
+    double osm_s_end = 0.0;     ///< End of the range (m), greater than osm_s_begin.
+    double offset_m_left = 0.0; ///< Full lateral offset (m); positive moves to the left of travel.
+};
+
+/// Largest accepted |offset_m_left| (m). Larger moves are a redesign, not a calibration.
+inline constexpr double kMaxPlanOverrideOffset = 30.0;
+
+/// Move the OSM loop @p osm by @p overrides before fit_plan.
+///
+/// Each override shifts points along the left normal of the original polyline by
+/// `offset_m_left · w(a)`, where `a` is the point's arc length along the closed polyline from
+/// point 0 and `w` is a cosine-ramped plateau: 0 outside `[b, e]`, rising as
+/// `½(1 − cos(π(a − b)/r))` over the first `r = (e − b)/4`, 1 in the middle half, and falling
+/// symmetrically over the last quarter. So the offset and its slope start and end at zero, but
+/// its second derivative does not: `w'' = ½(π/r)²` at the outer end of each ramp (and `−½(π/r)²`
+/// at the inner end), so the moved points carry a curvature step of up to
+/// `|offset_m_left|·½(π/r)²` there. fit_plan's curve is G2 whatever it is given, so this only
+/// shapes what it fits. Polyline segments overlapping a range get extra points at most
+/// 5 m apart inside it (sparse OSM straights would otherwise skip the ramps); vertices use the
+/// bisector of their two segments as the normal. Points outside every range are returned
+/// unchanged, in order. A range can't span the loop seam (OSM point 0, the lift crest): it must
+/// lie within `[0, loop length]`, so split a deviation across the crest into two overrides.
+/// @throws std::invalid_argument on fewer than 3 points, a range that is not finite, has
+///         `b < 0`, `b ≥ e`, ends past the loop length, overlaps (or precedes) the previous
+///         range, or an offset that is not finite or larger than kMaxPlanOverrideOffset.
+std::vector<PlanPoint> apply_plan_overrides(const std::vector<PlanPoint> &osm,
+                                            const std::vector<PlanOverride> &overrides);
+
 /// Fit a closed plan curve through the OSM loop @p osm (as returned by load_osm_plan).
 ///
 /// Least squares on the normal distances of the OSM nodes (and of points along long straight

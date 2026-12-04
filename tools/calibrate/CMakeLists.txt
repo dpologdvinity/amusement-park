@@ -1,4 +1,5 @@
-# calibrate: simulate a full ride of a baked .trk and print the section 8 scorecard.
+# calibrate: build the track from the OSM export and profile in-process, simulate a full ride and
+# print the section 8 scorecard.
 # The scorecard is a library so the tests can run rides and score them in-process.
 add_library(coaster_scorecard STATIC scorecard.cpp)
 target_link_libraries(coaster_scorecard PUBLIC coaster_core)

@@ -17,7 +17,22 @@ Two more presets match the CI legs (use the same name for configure, build and t
 - `native-coverage`: gcc debug build with `--coverage`. Afterwards run
   `gcovr -r . --filter core/ build/native-coverage --txt-summary`.
 
+The test presets run ctest with 4 parallel jobs (the CI runners have 4 vCPUs); pass `-j N` to
+override.
+
 Warnings are errors (`-Wall -Wextra -Wpedantic -Werror -Wconversion -Wshadow`).
+
+After changing the profile, the OSM export, the track builder or the physics, check the
+calibration the way CI does (it builds the track from the same two files, so no stale `.trk` is
+involved):
+
+```sh
+build/native-release/tools/calibrate/calibrate \
+  --osm docs/research/osm-track.geojson --profile data/ride-of-steel/profile.json --gates
+```
+
+Exit code 0 means every hard check passes, 1 that one failed, 2 a usage, I/O, validation or
+track-build error.
 
 ## Format and lint
 

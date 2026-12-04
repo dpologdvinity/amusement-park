@@ -13,11 +13,20 @@
  *   "markers": [{"name": "lift_crest", "sh": 0, "t_crest": 0}, ...],  // t_crest may be null
  *   "bank_overrides": [{"sh_begin": 10, "sh_end": 40,
  *                       "sh_bank_deg": [[10, 0], [25, 45], [40, 0]]}, ...],
+ *   "plan_overrides": [{"osm_s_begin": 930, "osm_s_end": 1010, "offset_m_left": -6}, ...],
  *   "train":   {"car_mass_empty": 850, "mu_r": 0.004, "cda": 1.5, ...}   // TrainParams fields
  * }
  * ```
  * `z` is the heartline height above station rail level (m), `slope = dz/dsh` and
  * `z2 = d²z/dsh²` (1/m).
+ *
+ * `plan_overrides` are the one part keyed by the raw OSM polyline (`osm_s`, horizontal metres
+ * from the lift crest), not by `sh`: they move the OSM points before the plan is fitted (see
+ * apply_plan_overrides), so they are read first, with load_plan_overrides().
+ *
+ * Bank override angles are measured from the bake's rotation-minimizing frame (the `u0` of
+ * bake_track), not from true upright: in a curve that frame can drift up to ~26° from vertical,
+ * so an override is easiest to author on a near-straight stretch, where `u0` is close to upright.
  */
 #pragma once
 
@@ -29,6 +38,7 @@
 
 #include "coaster/train.hpp"
 #include "coaster/zones.hpp"
+#include "trackgen/plan.hpp"
 
 namespace coaster::trackgen {
 
@@ -71,8 +81,26 @@ struct Profile {
     std::vector<ZoneSpec> zones;
     std::vector<MarkerSpec> markers;
     std::vector<BankOverride> bank_overrides;
+    /// Calibrated plan deviations from OSM, sorted and non-overlapping (may be empty).
+    std::vector<PlanOverride> plan_overrides;
     TrainParams train;
 };
+
+/// Parse and validate only the optional `plan_overrides` array of the profile @p json (other
+/// keys are left to load_profile). Needs no plan length, so the pipeline can apply the
+/// overrides to the OSM points before fitting the plan whose length load_profile needs.
+/// Rejects, naming `plan_overrides[i]` and the key: a missing, unknown or non-finite field,
+/// `osm_s_begin < 0`, `osm_s_begin ≥ osm_s_end`, a range starting before the previous one ends,
+/// and `|offset_m_left| > kMaxPlanOverrideOffset`. Whether a range fits the OSM loop is checked
+/// by apply_plan_overrides.
+/// @throws std::runtime_error describing the first problem found.
+std::vector<PlanOverride> load_plan_overrides(std::string_view json);
+
+/// Every check load_profile() makes on @p json except those against the plan length (every `sh`
+/// is only required to be non-negative). Cheap, so the pipeline runs it before the plan fit and
+/// a malformed profile is rejected in milliseconds rather than after the fit.
+/// @throws std::runtime_error describing the first problem found, as load_profile() would.
+void validate_profile(std::string_view json);
 
 /// Parse and validate @p json for a plan curve of length @p plan_length.
 ///
@@ -80,8 +108,10 @@ struct Profile {
 /// JSON or wrong value types; unknown keys; fewer than 2 knots; unsorted or duplicate knot `sh`;
 /// any `sh` outside `[0, plan_length)`; `sh_begin ≥ sh_end`; an unknown zone `kind` or zone
 /// values coaster::validate_zone() refuses; duplicate marker names; unsorted or out-of-range bank
-/// override points; and train parameters outside the calibration ranges (`mu_r ∈ [0.002, 0.006]`,
-/// `cda ∈ [1, 2]` m², `car_mass_empty ∈ [700, 1000]` kg) or otherwise unphysical.
+/// override points; invalid `plan_overrides` (see load_plan_overrides); and train parameters
+/// outside the calibration ranges (`mu_r ∈ [0.002, 0.015]`, `cda ∈ [1, 2]` m², `car_mass_empty ∈
+/// [700, 1000]` kg) or otherwise unphysical. `train.gravity`, if present, must be exactly standard
+/// gravity, 9.80665 m/s² (ruling FR-gravity: g is a model constant, not a calibration input).
 /// @throws std::runtime_error describing the first problem found.
 Profile load_profile(std::string_view json, double plan_length);
 

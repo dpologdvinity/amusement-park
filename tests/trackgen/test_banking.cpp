@@ -3,8 +3,9 @@
  * @brief Tests for the physics-derived banking solver: the analytic zero-lateral bank of a
  *        constant-speed flat circle, a negative-g crest that must not flip the bank, a
  *        descending helix whose rotation-minimizing frame drifts from upright, authored overrides
- *        (honoured, with the profile's "positive = left" sign), the roll-rate clamp, and the real
- *        Ride of Steel profile (convergence, roll rate, seam smoothness).
+ *        (honoured, with the profile's "positive = left" sign), the roll-rate clamp, a lap that
+ *        stalls or never ends, and the real Ride of Steel track through build_track_from_text
+ *        (contents, convergence, roll rate, seam smoothness; one shared build).
  */
 #include <algorithm>
 #include <cmath>
@@ -25,6 +26,7 @@
 #include "support/test_plans.hpp"
 #include "trackgen/bake.hpp"
 #include "trackgen/banking.hpp"
+#include "trackgen/pipeline.hpp"
 #include "trackgen/plan.hpp"
 #include "trackgen/profile.hpp"
 
@@ -33,7 +35,6 @@ using namespace coaster::trackgen;
 using coaster::test::plan_circle;
 using coaster::test::plan_stadium;
 using coaster::test::read_repo_file;
-using coaster::test::ride_plan;
 
 namespace {
 
@@ -241,15 +242,15 @@ bool near_override(double arc) {
 
 // --- Ride of Steel ----------------------------------------------------------------------------
 
-const Profile &ride_profile() {
-    static const Profile profile =
-        load_profile(read_repo_file("data/ride-of-steel/profile.json"), ride_plan().length());
-    return profile;
-}
-
-const BankingResult &ride_banking() {
-    static const BankingResult result = solve_banking(ride_plan(), ride_profile(), {});
-    return result;
+/// The repository track through the whole pipeline, built once per process. Under ASan the fit
+/// and banking solve take minutes, and doctest_discover_tests runs every TEST_CASE in its own
+/// process, so all the Ride of Steel build checks share one TEST_CASE (with SUBCASEs) and this
+/// cache.
+const BuiltTrack &ride_built() {
+    static const BuiltTrack built =
+        build_track_from_text({.osm_geojson = read_repo_file("docs/research/osm-track.geojson"),
+                               .profile_json = read_repo_file("data/ride-of-steel/profile.json")});
+    return built;
 }
 
 } // namespace
@@ -410,14 +411,19 @@ TEST_CASE("trackgen banking: the solved roll rate never exceeds the limit") {
     CHECK(max_roll_rate_deg(circle_banking()) <= limit);
     // Authored overrides may roll faster (the twist rolls 9°/m); the solved bank may not.
     CHECK(max_roll_rate_deg(stadium_banking(), near_override) <= limit);
-    CHECK(max_roll_rate_deg(ride_banking()) <= limit);
+    // The Ride of Steel bank is checked in the shared-build test case below.
 }
 
-TEST_CASE("trackgen banking: Ride of Steel converges with a smooth bank across the seam") {
-    const BankingResult &result = ride_banking();
+namespace {
+
+/// The converged Ride of Steel bank is smooth across the seam, and the baked track's roll rate
+/// (the spline between samples included) stays within the limit.
+void check_ride_bank_smooth(const BuiltTrack &built) {
+    const BankingResult &result = built.banking;
     CHECK(result.iterations <= BankingOptions{}.max_iters);
     CHECK(result.max_change_deg < BankingOptions{}.tol_deg);
-    const BakedTrack baked = bake_track(ride_plan(), ride_profile(), bank_function(result));
+    // build_track_from_text baked exactly bake_track(plan, profile, bank_function(banking)).
+    const BakedTrack &baked = built.baked;
     // up' across the seam (last sample to first) steps no more than its neighbouring steps do.
     // For a C2 bank, consecutive up' steps differ only by O(h²·up⁗), so twice the larger
     // neighbour is ample headroom. A kink in the bank at the seam adds its whole jump in slope
@@ -431,7 +437,7 @@ TEST_CASE("trackgen banking: Ride of Steel converges with a smooth bank across t
     CHECK(seam <= (2.0 * std::max(before, after)) + 1e-9);
     // The baked track's own roll rate (the spline between the samples included) respects the
     // limit too. The unbanked frame rolls at the constant closure rate, which the bank adds to.
-    const BakedTrack unbanked = bake_track(ride_plan(), ride_profile(), zero_bank);
+    const BakedTrack unbanked = bake_track(built.plan, built.profile, zero_bank);
     const TrackSample &flat = unbanked.track.samples().front();
     const double closure_rate = dot(flat.up_d1, cross(flat.d1, flat.up));
     double worst = 0.0;
@@ -442,6 +448,28 @@ TEST_CASE("trackgen banking: Ride of Steel converges with a smooth bank across t
     // The same 0.01°/m margin as the sample check. Without the kink rounding the spline
     // overshoots to 2.03–2.25°/m.
     CHECK(worst <= BankingOptions{}.max_roll_rate_deg_per_m + 0.01);
+}
+
+} // namespace
+
+TEST_CASE("trackgen banking: Ride of Steel builds once from the repository files") {
+    const BuiltTrack &built = ride_built();
+
+    SUBCASE("build_track_from_text bakes the right length, zones and markers") {
+        CHECK(std::abs(built.baked.track.length() - 1640.0) <= 50.0);
+        CHECK(built.baked.zones.size() == 5);
+        CHECK(built.baked.markers.size() == 11);
+        CHECK(built.profile.zones.size() == 5);
+        CHECK(built.banking.iterations >= 1);
+        CHECK(built.banking.length == doctest::Approx(built.baked.track.length()));
+    }
+
+    SUBCASE("the solved roll rate never exceeds the limit") {
+        // As in the circle and stadium case above: 0.01°/m over the limit is far above rounding.
+        CHECK(max_roll_rate_deg(built.banking) <= BankingOptions{}.max_roll_rate_deg_per_m + 0.01);
+    }
+
+    SUBCASE("it converges with a smooth bank across the seam") { check_ride_bank_smooth(built); }
 }
 
 TEST_CASE("trackgen banking: bank_function is a periodic C2 spline through the samples") {
@@ -548,10 +576,16 @@ TEST_CASE("trackgen banking: a smoothing width beyond the loop averages over the
 }
 
 TEST_CASE("trackgen banking: a lap that never ends is cut off at 600 simulated seconds") {
-    // No zones on level track: the train never leaves its start, so it can neither pass every
-    // point nor stop in a station.
+    // A chain held at 0 m/s over the whole level loop: the train never leaves its start, so it
+    // can neither pass every point nor stop in a station. A chain is a driving zone, so standing
+    // still on it isn't a stall, and only the time cap ends the lap.
     Profile prof = circle_profile();
-    prof.zones.clear();
+    prof.zones = {{.kind = ZoneKind::Chain,
+                   .sh_begin = 0.0,
+                   .sh_end = circle_plan().length(),
+                   .target_speed = 0.0,
+                   .max_force = 1e6,
+                   .gain = 20.0}};
     prof.train.cars = 1;
     const BakedTrack baked = bake_track(circle_plan(), prof, zero_bank);
     try {
@@ -559,6 +593,40 @@ TEST_CASE("trackgen banking: a lap that never ends is cut off at 600 simulated s
         FAIL("an endless lap was accepted");
     } catch (const std::runtime_error &err) {
         CHECK(std::string(err.what()).find("600") != std::string::npos);
+    }
+}
+
+TEST_CASE("trackgen banking: a hill the train can't clear is reported as a STALL, not a timeout") {
+    // The station pushes a one-car train out at 5 m/s (1.3 m of climb) towards a 9 m hill
+    // halfway round the level circle. It rolls back on the approach; with no Chain, TireDrive or
+    // Station zone acting, v <= 0 for over 0.5 s is the calibrate stall rule, and the banking
+    // lap must stop there and name the place instead of running to the 600 s cap.
+    const double plan_len = circle_plan().length();
+    Profile prof = circle_profile();
+    prof.knots = {{.sh = 0.0, .z = kLevel, .slope = 0.0, .z2 = 0.0},
+                  {.sh = 0.3 * plan_len, .z = kLevel, .slope = 0.0, .z2 = 0.0},
+                  {.sh = 0.5 * plan_len, .z = kLevel + 9.0, .slope = 0.0, .z2 = 0.0},
+                  {.sh = 0.7 * plan_len, .z = kLevel, .slope = 0.0, .z2 = 0.0}};
+    prof.zones = {{.kind = ZoneKind::Station,
+                   .sh_begin = 0.0,
+                   .sh_end = 30.0,
+                   .target_speed = 5.0,
+                   .max_force = 1e6,
+                   .gain = 2.0}};
+    prof.train.cars = 1;
+    try {
+        static_cast<void>(solve_banking(circle_plan(), prof, {}));
+        FAIL("a lap that rolls back from the hill was accepted");
+    } catch (const std::runtime_error &err) {
+        const std::string what = err.what();
+        INFO(what);
+        const std::string tag = "STALL at s=";
+        const auto at = what.find(tag);
+        REQUIRE(at != std::string::npos);
+        // It rolls back on the climb: past the station, short of the crest.
+        const double stall_s = std::stod(what.substr(at + tag.size()));
+        CHECK(stall_s > 30.0);
+        CHECK(stall_s < 0.5 * plan_len);
     }
 }
 

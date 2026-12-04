@@ -5,17 +5,18 @@
  * The ride loop steps the Simulator at 1 kHz and keeps a few running measurements:
  *
  *  - Stall detection. A train that can't clear a hill stops, rolls back and oscillates in
- *    the valley, never reaching the station, so the ride would only end at the time cap. Outside
- *    the zones that move or hold the train on purpose (Chain, TireDrive, Station), a healthy ride
- *    always moves forward, so `v ≤ 0` held for more than 0.5 s there means it has stalled.
+ *    the valley, never reaching the station, so the ride would only end at the time cap. The
+ *    rule (`v ≤ 0` for more than 0.5 s with no Chain, TireDrive or Station zone acting) is
+ *    coaster::StallDetector, shared with the banking solver's lap simulation.
  *  - Sustained lateral g. Spec criterion 8 limits *sustained* lateral g, not momentary spikes, so
  *    the lateral g is averaged over the last 0.5 s (a 500-sample ring buffer with a running sum)
  *    and the largest |average| is kept.
  *  - G-step gating. Criterion 9 is geometry smoothness. Force zones step their force when a car
  *    enters or leaves (TireDrive and Brake by the share of cars inside, Chain and Station on/off),
  *    which jumps the longitudinal g with no geometry change at all. So a step only counts toward
- *    `max_g_step` when no zone acted before or after it; every other step counts toward the soft
- *    `max_zone_g_step`.
+ *    `max_g_step` (C9) when no zone acted before or after it; every other step counts toward
+ *    `max_zone_g_step` (C9-zones). Both gate with the same 0.5 g bound (ruling FR-P5); they are
+ *    kept apart so a failure says whether the geometry or a force zone caused the jump.
  */
 #include "calibrate/scorecard.hpp"
 
@@ -37,12 +38,11 @@
 
 #include "coaster/rider.hpp"
 #include "coaster/sim.hpp"
+#include "coaster/stall.hpp"
 
 namespace coaster::calibrate {
 namespace {
 
-/// Seconds of `v ≤ 0` outside the driving zones that count as a stall.
-constexpr double kStallSeconds = 0.5;
 /// Window of the lateral-g moving average (s).
 constexpr double kLateralWindowSeconds = 0.5;
 /// Half-width (m) of the stretch around a crest marker searched for its airtime.
@@ -67,14 +67,6 @@ constexpr double kChainTol = 2.0;
 constexpr double kMarkerTol = 2.0;
 constexpr double kTargetLength = 1640.0;
 constexpr double kLengthTol = 50.0;
-
-constexpr std::uint8_t kind_bit(ZoneKind kind) {
-    return static_cast<std::uint8_t>(1U << static_cast<unsigned>(kind));
-}
-
-/// Zones that drive or hold the train, where standing still or rolling back is expected.
-constexpr std::uint8_t kDrivingZones =
-    kind_bit(ZoneKind::Chain) | kind_bit(ZoneKind::TireDrive) | kind_bit(ZoneKind::Station);
 
 /// True if wrapped arc length @p arc lies in the zone (seam-spanning when `s_begin > s_end`), as
 /// in the Simulator.
@@ -156,9 +148,7 @@ class RideMeter {
         : length_(baked.track.length()),
           window_(
               static_cast<std::size_t>(std::lround(kLateralWindowSeconds * Simulator::kStepRate))),
-          lateral_ring_(window_, 0.0),
-          stall_limit_(std::lround(kStallSeconds * Simulator::kStepRate)), prev_g_(sim.rider_g()),
-          prev_mask_(sim.active_zone_kinds()) {
+          lateral_ring_(window_, 0.0), prev_g_(sim.rider_g()), prev_mask_(sim.active_zone_kinds()) {
         std::ranges::copy_if(baked.zones, std::back_inserter(chains_),
                              [](const Zone &zone) { return zone.kind == ZoneKind::Chain; });
         run_.length = length_;
@@ -192,9 +182,8 @@ class RideMeter {
         record_g_step(felt, mask);
         record_markers(before, now, felt.vertical);
 
-        // Stall: v ≤ 0 for more than kStallSeconds with no driving zone acting.
-        backward_steps_ = (now.v <= 0.0 && (mask & kDrivingZones) == 0) ? backward_steps_ + 1 : 0;
-        if (backward_steps_ > stall_limit_) {
+        // The shared stall rule (coaster/stall.hpp), also applied by the banking solver's lap.
+        if (stall_.record(sim)) {
             return "STALL at s=" + fixed(now.s, 1);
         }
         return std::nullopt;
@@ -271,8 +260,7 @@ class RideMeter {
     std::vector<double> lateral_ring_;
     double lateral_sum_ = 0.0;
     std::size_t lateral_count_ = 0;
-    long stall_limit_;
-    long backward_steps_ = 0;
+    StallDetector stall_;
     RiderG prev_g_;
     std::uint8_t prev_mask_;
 };
@@ -337,12 +325,19 @@ std::vector<Check> score(const RideRun &run, const BakedTrack &baked, bool calib
     add(out, "C1", true, drift < kMaxDrift,
         "conservative-lap energy drift " + sci(drift) + " (< 1e-3)");
 
-    // C2-C5: calibration targets, hard only with the gates on.
-    const bool gate = calibration_gates;
+    // C2: reported, not gated until better energy-loss data exists (rulings T12-C2 and
+    // FR-C2wording). With the sourced rolling resistance and drag, only ~2% of the drop energy
+    // is gone by the bottom, so the published 73 mph (a ~13% loss from the frictionless 78 mph)
+    // is out of physical reach from a 62.5 m drop.
     const double lo_speed = (kTargetMph - kSpeedTolMph) * kMph;
     const double hi_speed = (kTargetMph + kSpeedTolMph) * kMph;
-    add(out, "C2", gate, run.max_speed >= lo_speed && run.max_speed <= hi_speed,
-        "max speed " + fixed(run.max_speed / kMph, 1) + " mph (73 +/- 2)");
+    add(out, "C2", false, run.max_speed >= lo_speed && run.max_speed <= hi_speed,
+        "max speed " + fixed(run.max_speed / kMph, 1) +
+            " mph (73 +/- 2; not gated until better energy-loss data exists: a 62.5 m drop "
+            "loses ~2% to rolling resistance and drag, not the ~13% 73 mph implies)");
+
+    // C3-C5: calibration targets, hard only with the gates on.
+    const bool gate = calibration_gates;
     add(out, "C3", gate,
         run.chain_seconds >= kTargetChain - kChainTol &&
             run.chain_seconds <= kTargetChain + kChainTol,
@@ -391,12 +386,12 @@ std::vector<Check> score(const RideRun &run, const BakedTrack &baked, bool calib
         "min vertical near crests: " + (airtime_detail.empty() ? "none" : airtime_detail) +
             " (< 0.3)");
 
-    // C8-C10 (always hard, except the zone g step).
+    // C8-C10 (always hard; C9-zones too, by ruling FR-P5).
     add(out, "C8", true, run.max_sustained_lateral_g <= kMaxLateralG,
         "max 0.5 s mean |lateral| " + fixed(run.max_sustained_lateral_g, 3) + " g (<= 0.3)");
     add(out, "C9", true, run.max_g_step <= kMaxGStep,
         "max g step, no zone acting " + fixed(run.max_g_step, 4) + " g (<= 0.5)");
-    add(out, "C9-zones", false, run.max_zone_g_step <= kMaxGStep,
+    add(out, "C9-zones", true, run.max_zone_g_step <= kMaxGStep,
         "max g step, zone acting " + fixed(run.max_zone_g_step, 4) + " g (<= 0.5)");
     add(out, "C10", true, run.completed, run.completed ? "stopped in the station" : run.failure);
     return out;

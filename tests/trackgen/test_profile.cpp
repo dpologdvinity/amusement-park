@@ -44,6 +44,8 @@ json valid_profile() {
                     {"name": "untimed", "sh": 400, "t_crest": null}],
         "bank_overrides": [{"sh_begin": 100, "sh_end": 140,
                             "sh_bank_deg": [[100, 0], [120, 45], [140, 0]]}],
+        "plan_overrides": [{"osm_s_begin": 900, "osm_s_end": 1000, "offset_m_left": -6},
+                           {"osm_s_begin": 1100, "osm_s_end": 1140, "offset_m_left": 2.5}],
         "train": {"car_mass_empty": 850, "mu_r": 0.004, "cda": 1.5}
     })");
 }
@@ -206,6 +208,56 @@ TEST_CASE("trackgen profile: a valid profile round-trips every field") {
     CHECK(prof.bank_overrides[0].sh_bank_deg[1].second == 45.0);
     CHECK(prof.train.mu_r == 0.004);
     CHECK(prof.train.cars == 8); // unspecified fields keep their defaults
+    REQUIRE(prof.plan_overrides.size() == 2);
+    CHECK(prof.plan_overrides[0].osm_s_begin == 900.0);
+    CHECK(prof.plan_overrides[0].osm_s_end == 1000.0);
+    CHECK(prof.plan_overrides[0].offset_m_left == -6.0);
+    CHECK(prof.plan_overrides[1].offset_m_left == 2.5);
+}
+
+TEST_CASE("trackgen profile: mu_r accepts the sourced polyurethane-wheel range [0.002, 0.015]") {
+    // US patent 6,598,919: PU coaster wheels on steel roll at 0.010-0.017 of the load (ruling
+    // T12-mu widened the range from an unsourced 0.006 cap).
+    for (const double mu_r : {0.002, 0.006, 0.010, 0.015}) {
+        CAPTURE(mu_r);
+        auto doc = valid_profile();
+        doc["train"]["mu_r"] = mu_r;
+        CHECK(load(doc).train.mu_r == mu_r);
+    }
+}
+
+TEST_CASE("trackgen profile: gravity is pinned to standard gravity (ruling FR-gravity)") {
+    // g is a constant of the model, not a calibration knob: only 9.80665 m/s² is accepted.
+    auto doc = valid_profile();
+    doc["train"]["gravity"] = 9.80665;
+    CHECK(load(doc).train.gravity == 9.80665);
+    doc["train"].erase("gravity");
+    CHECK(load(doc).train.gravity == 9.80665); // the TrainParams default
+    for (const double gravity : {9.7, 9.8, 9.81, 9.9, 9.806650001}) {
+        CAPTURE(gravity);
+        doc["train"]["gravity"] = gravity;
+        check_rejects(doc, {"train", "gravity", "9.80665"});
+    }
+    // Air density stays a calibration input inside its validated range.
+    doc["train"].erase("gravity");
+    doc["train"]["air_density"] = 1.1;
+    CHECK(load(doc).train.air_density == 1.1);
+    doc["train"]["air_density"] = 2.5;
+    check_rejects(doc, {"train", "air_density"});
+}
+
+TEST_CASE("trackgen profile: plan_overrides are optional and load before the plan is fitted") {
+    auto doc = valid_profile();
+    // load_plan_overrides needs no plan length: the overrides are applied before fit_plan.
+    const auto early = load_plan_overrides(doc.dump());
+    REQUIRE(early.size() == 2);
+    CHECK(early[1].osm_s_begin == 1100.0);
+    CHECK(early[1].osm_s_end == 1140.0);
+    CHECK(early[1].offset_m_left == 2.5);
+    doc.erase("plan_overrides");
+    CHECK(load(doc).plan_overrides.empty());
+    CHECK(load_plan_overrides(doc.dump()).empty());
+    CHECK_THROWS_AS(static_cast<void>(load_plan_overrides("{")), std::runtime_error);
 }
 
 TEST_CASE("trackgen profile: malformed profiles are rejected naming the key") {
@@ -274,9 +326,41 @@ TEST_CASE("trackgen profile: malformed profiles are rejected naming the key") {
         doc["bank_overrides"][0]["sh_end"] = 100;
         check_rejects(doc, {"bank_overrides[0]", "sh_begin"});
     }
+    SUBCASE("plan override begin >= end") {
+        auto doc = valid_profile();
+        doc["plan_overrides"][0]["osm_s_end"] = 900;
+        check_rejects(doc, {"plan_overrides[0]", "osm_s_begin"});
+    }
+    SUBCASE("negative plan override begin") {
+        auto doc = valid_profile();
+        doc["plan_overrides"][0]["osm_s_begin"] = -5;
+        check_rejects(doc, {"plan_overrides[0]", "osm_s_begin"});
+    }
+    SUBCASE("plan overrides overlapping or unsorted") {
+        auto doc = valid_profile();
+        doc["plan_overrides"][1]["osm_s_begin"] = 990;
+        check_rejects(doc, {"plan_overrides[1]", "osm_s_begin"});
+    }
+    SUBCASE("plan override offset too large") {
+        auto doc = valid_profile();
+        doc["plan_overrides"][0]["offset_m_left"] = 40;
+        check_rejects(doc, {"plan_overrides[0]", "offset_m_left"});
+    }
+    SUBCASE("plan override missing a field") {
+        auto doc = valid_profile();
+        doc["plan_overrides"][1].erase("offset_m_left");
+        check_rejects(doc, {"plan_overrides[1]", "offset_m_left"});
+    }
+    SUBCASE("plan override unknown key") {
+        auto doc = valid_profile();
+        doc["plan_overrides"][0]["sh_begin"] = 3;
+        check_rejects(doc, {"plan_overrides[0]", "sh_begin"});
+    }
     SUBCASE("mu_r out of range") {
         auto doc = valid_profile();
-        doc["train"]["mu_r"] = 0.01;
+        doc["train"]["mu_r"] = 0.016;
+        check_rejects(doc, {"train", "mu_r"});
+        doc["train"]["mu_r"] = 0.0019;
         check_rejects(doc, {"train", "mu_r"});
     }
     SUBCASE("cda out of range") {
@@ -366,5 +450,5 @@ TEST_CASE("trackgen profile: the repository profile's zones and markers") {
                      [](const MarkerSpec &mark) { return mark.name == "lift_crest"; });
     REQUIRE(crest != prof.markers.end());
     CHECK(crest->sh == 0.0);
-    CHECK(prof.markers.size() == 9);
+    CHECK(prof.markers.size() == 11);
 }

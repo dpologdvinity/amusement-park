@@ -1126,4 +1126,152 @@ std::vector<Crossing> find_plan_crossings(const PlanCurve &curve, double sample_
     return out;
 }
 
+// --- Plan overrides --------------------------------------------------------------------------
+
+namespace {
+
+constexpr double kOverrideStep = 5.0; ///< Largest point spacing inside an override range (m).
+
+/// Cosine-ramped plateau weight of @p over at polyline arc @p arc (see apply_plan_overrides).
+double override_weight(const PlanOverride &over, double arc) {
+    if (arc <= over.osm_s_begin || arc >= over.osm_s_end) {
+        return 0.0;
+    }
+    const double ramp = 0.25 * (over.osm_s_end - over.osm_s_begin);
+    const double edge = std::min(arc - over.osm_s_begin, over.osm_s_end - arc);
+    if (edge >= ramp) {
+        return 1.0;
+    }
+    return 0.5 * (1.0 - std::cos(std::numbers::pi * edge / ramp));
+}
+
+/// Sum of every override's `offset_m_left · w(arc)`; the ranges don't overlap.
+double override_offset(const std::vector<PlanOverride> &overrides, double arc) {
+    double sum = 0.0;
+    for (const PlanOverride &over : overrides) {
+        sum += over.offset_m_left * override_weight(over, arc);
+    }
+    return sum;
+}
+
+void check_overrides(const std::vector<PlanOverride> &overrides, double loop_length) {
+    double previous_end = 0.0;
+    for (std::size_t i = 0; i < overrides.size(); ++i) {
+        const PlanOverride &over = overrides[i];
+        const std::string name = "apply_plan_overrides: override " + std::to_string(i);
+        if (!std::isfinite(over.osm_s_begin) || !std::isfinite(over.osm_s_end) ||
+            !std::isfinite(over.offset_m_left)) {
+            throw std::invalid_argument(name + " has a non-finite value");
+        }
+        if (over.osm_s_begin < previous_end || over.osm_s_begin >= over.osm_s_end) {
+            throw std::invalid_argument(name + " must start at or after 0 and the previous "
+                                               "range's end, and before its own end");
+        }
+        if (over.osm_s_end > loop_length) {
+            throw std::invalid_argument(name + " ends past the OSM loop length " +
+                                        std::to_string(loop_length));
+        }
+        if (std::abs(over.offset_m_left) > kMaxPlanOverrideOffset) {
+            throw std::invalid_argument(name + " offset exceeds kMaxPlanOverrideOffset");
+        }
+        previous_end = over.osm_s_end;
+    }
+}
+
+/// Unit left normal of the direction @p from -> @p to.
+PlanPoint left_normal(PlanPoint from, PlanPoint target) {
+    const double delta_x = target.x - from.x;
+    const double delta_y = target.y - from.y;
+    const double len = std::hypot(delta_x, delta_y);
+    return {-delta_y / len, delta_x / len};
+}
+
+/// Sorted arcs in (seg_begin, seg_end) at which a densified override sample is wanted: each
+/// range contributes its ramp transitions (begin, begin + ramp, end - ramp, end), subdivided
+/// between them so spacing never exceeds kOverrideStep. Arcs may repeat (shared boundaries);
+/// the caller drops duplicates.
+std::vector<double> override_sample_arcs(const std::vector<PlanOverride> &overrides,
+                                         std::pair<double, double> segment) {
+    const auto [seg_begin, seg_end] = segment;
+    std::vector<double> arcs;
+    for (const PlanOverride &over : overrides) {
+        const double ramp = 0.25 * (over.osm_s_end - over.osm_s_begin);
+        const std::array<double, 4> knots{over.osm_s_begin, over.osm_s_begin + ramp,
+                                          over.osm_s_end - ramp, over.osm_s_end};
+        for (std::size_t j = 0; j + 1 < knots.size(); ++j) {
+            const double low = std::max(seg_begin, knots.at(j));
+            const double high = std::min(seg_end, knots.at(j + 1));
+            if (high <= low) {
+                continue;
+            }
+            const auto pieces = static_cast<std::size_t>(std::ceil((high - low) / kOverrideStep));
+            for (std::size_t k = 0; k <= pieces; ++k) {
+                arcs.push_back(
+                    low + ((high - low) * static_cast<double>(k) / static_cast<double>(pieces)));
+            }
+        }
+    }
+    std::sort(arcs.begin(), arcs.end());
+    return arcs;
+}
+
+} // namespace
+
+std::vector<PlanPoint> apply_plan_overrides(const std::vector<PlanPoint> &osm,
+                                            const std::vector<PlanOverride> &overrides) {
+    const std::size_t count = osm.size();
+    if (count < 3) {
+        throw std::invalid_argument("apply_plan_overrides: needs at least 3 points");
+    }
+    if (overrides.empty()) {
+        return osm;
+    }
+    // Arc length of every vertex along the closed polyline, and the loop length.
+    std::vector<double> arcs(count + 1, 0.0);
+    for (std::size_t i = 0; i < count; ++i) {
+        const PlanPoint next = osm[(i + 1) % count];
+        arcs[i + 1] = arcs[i] + std::hypot(next.x - osm[i].x, next.y - osm[i].y);
+    }
+    check_overrides(overrides, arcs[count]);
+
+    std::vector<PlanPoint> out;
+    out.reserve(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const PlanPoint here = osm[i];
+        const PlanPoint next = osm[(i + 1) % count];
+        const PlanPoint prev = osm[(i + count - 1) % count];
+        const PlanPoint seg_normal = left_normal(here, next);
+        // Vertex normal: bisector of the incoming and outgoing segment normals.
+        const PlanPoint in_normal = left_normal(prev, here);
+        PlanPoint vertex_normal{in_normal.x + seg_normal.x, in_normal.y + seg_normal.y};
+        const double vlen = std::hypot(vertex_normal.x, vertex_normal.y);
+        vertex_normal =
+            vlen > 1e-9 ? PlanPoint{vertex_normal.x / vlen, vertex_normal.y / vlen} : seg_normal;
+        const double shift = override_offset(overrides, arcs[i]);
+        out.push_back({here.x + (shift * vertex_normal.x), here.y + (shift * vertex_normal.y)});
+
+        // Densify the part of segment (i, i + 1) that lies inside an override range. Each
+        // range contributes its ramp transitions (begin, begin + ramp, end - ramp, end) and
+        // is subdivided between them so spacing never exceeds kOverrideStep; short ranges
+        // therefore still get samples on the plateau. Arcs are collected, sorted and
+        // deduplicated so a boundary shared by adjacent ranges is emitted once.
+        const double seg_begin = arcs[i];
+        const double seg_end = arcs[i + 1];
+        const std::vector<double> sample_arcs =
+            override_sample_arcs(overrides, {seg_begin, seg_end});
+        double last_arc = seg_begin; // the vertex itself was emitted above
+        for (const double arc : sample_arcs) {
+            if (arc - last_arc < 1e-6 || seg_end - arc < 1e-6) {
+                continue; // duplicate of a prior sample, or the next vertex (emitted later)
+            }
+            last_arc = arc;
+            const double frac = (arc - seg_begin) / (seg_end - seg_begin);
+            const double off = override_offset(overrides, arc);
+            out.push_back({here.x + (frac * (next.x - here.x)) + (off * seg_normal.x),
+                           here.y + (frac * (next.y - here.y)) + (off * seg_normal.y)});
+        }
+    }
+    return out;
+}
+
 } // namespace coaster::trackgen

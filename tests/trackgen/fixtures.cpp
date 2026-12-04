@@ -4,10 +4,13 @@
  */
 #include "fixtures.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+
+#include "trackgen/profile.hpp"
 
 namespace coaster::test {
 
@@ -28,8 +31,22 @@ const std::vector<trackgen::PlanPoint> &ride_osm() {
     return osm;
 }
 
+const std::vector<trackgen::PlanOverride> &ride_plan_overrides() {
+    static const std::vector<trackgen::PlanOverride> overrides =
+        trackgen::load_plan_overrides(read_repo_file("data/ride-of-steel/profile.json"));
+    return overrides;
+}
+
+bool in_plan_override(double osm_s) {
+    const auto &overrides = ride_plan_overrides();
+    return std::any_of(overrides.begin(), overrides.end(), [osm_s](const auto &over) {
+        return osm_s >= over.osm_s_begin && osm_s <= over.osm_s_end;
+    });
+}
+
 const trackgen::PlanCurve &ride_plan() {
-    static const trackgen::PlanCurve plan = trackgen::fit_plan(ride_osm(), {});
+    static const trackgen::PlanCurve plan =
+        trackgen::fit_plan(trackgen::apply_plan_overrides(ride_osm(), ride_plan_overrides()), {});
     return plan;
 }
 
