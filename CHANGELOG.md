@@ -42,7 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Data: calibrated the Ride of Steel profile against the POV timeline:
   - The finale helix is low: about 3 to 15 m, where the interim profile had a 38 m plateau.
   - The twisted hill (24 m) sits on the S-bend, followed by a small hop and a level brake run.
-  - Hill 2 is 55 m and hill 3 is 31 m.
+  - Hill 2 is 55 m and hill 3 is 33 m.
   - The chain runs at 3.4 m/s, for 43 s on the lift.
   - The train uses `mu_r` 0.0125, `cda` 1.5 m² and an 850 kg empty car.
 

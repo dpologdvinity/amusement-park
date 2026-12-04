@@ -50,23 +50,23 @@ is too large, and the model would land near 74 mph. Changing the anchors is the 
 
 ```text
 id                   | hard | result | detail
-C1                   | yes  | PASS   | conservative-lap energy drift 1.26e-06 (< 1e-3)
+C1                   | yes  | PASS   | conservative-lap energy drift 1.00e-07 (< 1e-3)
 C2                   | no   | FAIL   | max speed 75.6 mph (73 +/- 2; never gated: a 62.5 m drop loses ~2% to rolling resistance and drag, not the ~13% 73 mph implies)
 C3                   | yes  | PASS   | lead car on the chain 43.1 s (43 +/- 2)
 C4-drop_bottom       | yes  | PASS   | t_crest 8.37 s, target 9.5 +/- 2 s
 C4-hill2_crest       | yes  | PASS   | t_crest 16.84 s, target 16.0 +/- 2 s
 C4-turnaround_begin  | yes  | PASS   | t_crest 23.34 s, target 24.5 +/- 2 s
 C4-turnaround_end    | yes  | PASS   | t_crest 35.74 s, target 36.5 +/- 2 s
-C4-hill3_crest       | yes  | PASS   | t_crest 41.29 s, target 42.0 +/- 2 s
-C4-finale_begin      | yes  | PASS   | t_crest 46.68 s, target 45.5 +/- 2 s
-C4-finale_end        | yes  | PASS   | t_crest 58.20 s, target 59.5 +/- 2 s
-C4-hill4_crest       | yes  | PASS   | t_crest 60.80 s, target 62.3 +/- 2 s
-C4-hill5_crest       | yes  | PASS   | t_crest 65.02 s, target 65.5 +/- 2 s
-C4-brakes_begin      | yes  | PASS   | t_crest 66.11 s, target 66.5 +/- 2 s
-C5                   | yes  | PASS   | track length 1605.5 m (1640 +/- 50)
+C4-hill3_crest       | yes  | PASS   | t_crest 41.43 s, target 42.0 +/- 2 s
+C4-finale_begin      | yes  | PASS   | t_crest 46.90 s, target 45.5 +/- 2 s
+C4-finale_end        | yes  | PASS   | t_crest 58.42 s, target 59.5 +/- 2 s
+C4-hill4_crest       | yes  | PASS   | t_crest 61.02 s, target 62.3 +/- 2 s
+C4-hill5_crest       | yes  | PASS   | t_crest 65.25 s, target 65.5 +/- 2 s
+C4-brakes_begin      | yes  | PASS   | t_crest 66.35 s, target 66.5 +/- 2 s
+C5                   | yes  | PASS   | track length 1606.4 m (1640 +/- 50)
 C7-max               | yes  | PASS   | max vertical 3.946 g (<= 4.5)
-C7-min               | yes  | PASS   | min vertical 0.057 g (>= -1.0)
-C7-airtime           | no   | FAIL   | min vertical near crests: hill2_crest 0.06 g, hill3_crest 0.34 g, hill4_crest 0.74 g, hill5_crest 0.20 g (< 0.3)
+C7-min               | yes  | PASS   | min vertical 0.058 g (>= -1.0)
+C7-airtime           | no   | FAIL   | min vertical near crests: hill2_crest 0.06 g, hill3_crest 0.18 g, hill4_crest 0.74 g, hill5_crest 0.20 g (< 0.3)
 C8                   | yes  | PASS   | max 0.5 s mean |lateral| 0.180 g (<= 0.3)
 C9                   | yes  | PASS   | max g step, no zone acting 0.0087 g (<= 0.5)
 C9-zones             | no   | PASS   | max g step, zone acting 0.2811 g (<= 0.5)
@@ -90,14 +90,14 @@ Times are seconds after the lift crest (`t_crest`).
 | hill2_crest | 244.3 | 16.84 | 16.0 | +0.84 | 17.1 |
 | turnaround_begin | 350 | 23.34 | 24.5 | −1.16 | 23.7 |
 | turnaround_end | 677.7 | 35.74 | 36.5 | −0.76 | 36.9 |
-| hill3_crest | 793.0 | 41.29 | 42.0 | −0.71 | 42.7 |
-| finale_begin | 890.7 | 46.68 | 45.5 | +1.18 | 47.3 |
-| finale_end | 1134.7 | 58.20 | 59.5 | −1.30 | 58.7 |
-| hill4_crest | 1169.3 | 60.80 | 62.3 | −1.50 | 62.3 |
-| hill5_crest | 1224.2 | 65.02 | 65.5 | −0.48 | 65.5 |
-| brakes_begin | 1244 | 66.11 | 66.5 | −0.39 | 66.5 |
+| hill3_crest | 793.0 | 41.43 | 42.0 | −0.57 | 42.7 |
+| finale_begin | 890.7 | 46.90 | 45.5 | +1.40 | 47.3 |
+| finale_end | 1134.7 | 58.42 | 59.5 | −1.08 | 58.7 |
+| hill4_crest | 1169.3 | 61.02 | 62.3 | −1.28 | 62.3 |
+| hill5_crest | 1224.2 | 65.25 | 65.5 | −0.25 | 65.5 |
+| brakes_begin | 1244 | 66.35 | 66.5 | −0.15 | 66.5 |
 
-Every marker is at least 0.5 s inside its ±2 s band.
+Every marker is at least 0.6 s inside its ±2 s band. The tightest is `finale_begin`, at +1.40 s.
 
 Where the markers sit:
 
@@ -132,7 +132,7 @@ Heights are heartline heights above the station rail level.
 | First drop | 0–65 | 68° max; bottom 2.0 m (anchors) | The pull-out runs through OSM's right turn. |
 | Hill 2 | 244 | 55.3 m | "Tall hill", strong airtime (0.06 g at the crest). |
 | Turnaround (540° right helix) | 340–660 | 2.9 → 16.0 m | "Long sweeping right turn close to the ground". It clears its own crossing by 8.1 m. |
-| Hill 3 | 793 | 31.4 m | "Big hill" beside the lift. |
+| Hill 3 | 793 | 32.9 m | "Big hill" beside the lift, with airtime (0.18 g). |
 | Finale (500° left helix) | 880–1112 | 3.2 → 14.5 m | Low among the piers. It clears its own crossing by 6.5 m. |
 | Hill 4 (twisted hill) | 1169 | 23.7 m | Crest on the S-bend's inflection. |
 | Dip, then hop (hill 5) | 1214, 1224 | 10.6 m, then 11.3 m | A small hop, then down to the brakes. |
@@ -175,6 +175,7 @@ The only deviation over 5 m is the existing station-hairpin exemption.
 |---|---|---|
 | C2 top speed 73 ± 2 mph | 75.6 mph (reported only) | Physical; see the Status section above. |
 | C7-airtime (soft) on hill 4 | 0.74 g | The S-bend's radii (21–26 m) cap the speed through it (C8). Hill 4 is set to the height that slows the train enough through the S-bend at this friction. |
+| C7-airtime (soft) on hill 3 | Met in fix round 2: 0.18 g (was 0.34 g) | At 0.34 g the conflict looked like timing against airtime. C4 holds hill 3 near 31–33 m, and the train crests at about 13 m/s. An airtime crest at that speed needs curvature near (1 − 0.3)·g / v² ≈ 0.04 1/m, but the 44 m vertical curve only gave about 0.03. Shortening the curve to 30 m costs little: the crest rises 1.5 m to 32.9 m, `finale_begin` moves 0.22 s later (+1.40 s, still 0.6 s inside the band), and C7-min and C8 are unchanged. So it was a tuning gap, not a physics conflict. |
 | Hill 2 at about 49 m (fan estimate) | 55.3 m | Hill 2 at 49.8 m puts `turnaround_begin`, `turnaround_end` and `hill3_crest` 2.2–3.0 s early, so C4 fails. Even at high friction, the model reaches the turnaround too quickly with a lower hill 2. |
 | Finale height 5–10 m (Task 2, Q3) | 3.2 m at entry, 9.9 m at the crossing, 14.5 m at the exit | The helix must clear its own crossing by 6 m, so a 3.2 m entry needs at least 9.2 m one turn later. |
 | Hill 5 gains 3–5 m | About 0.7 m above the dip | A taller hop on the short straight before the brakes hits C7-min and the timing. |
@@ -186,11 +187,11 @@ The only deviation over 5 m is the existing station-hairpin exemption.
 |---|---|---|
 | `mu_r` / `cda` / empty car | 0.006 / 2.0 m² / 700 kg (all at range limits) | 0.0125 / 1.5 m² / 850 kg (all interior) |
 | Hill 2 | 58.3 m | 55.3 m |
-| Hill 3 | 40.0 m | 31.4 m |
+| Hill 3 | 40.0 m | 31.4 m (32.9 m after fix round 2) |
 | Finale | 3.9 → about 20 m | 3.2 → 14.5 m |
 | Hill 4 | 34.8 m | 23.7 m |
 | Top speed (C2) | 76.1 mph (failing gate) | 75.6 mph (reported, not gated) |
-| Tightest marker | 1.87 s off | 1.50 s off |
+| Tightest marker | 1.87 s off | 1.50 s off (1.40 s after fix round 2) |
 | Max sustained lateral (C8) | 0.267 g | 0.180 g |
 | Min vertical (C7) | −0.48 g | +0.06 g |
 | Gates | off | on |

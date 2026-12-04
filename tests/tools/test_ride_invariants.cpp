@@ -7,9 +7,11 @@
  */
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <fstream>
 #include <iterator>
+#include <string>
 #include <vector>
 
 #include "calibrate/scorecard.hpp"
@@ -57,6 +59,31 @@ TEST_CASE("a full ride of the real track passes every physics invariant") {
         REQUIRE(chk != checks.end());
         CHECK(chk->hard);
         CHECK_MESSAGE(chk->pass, chk->id << ": " << chk->detail);
+    }
+    // With the gates on, pin the calibration targets too: C3, C5 and one hard C4 row for every
+    // timed marker, so a dropped or softened target can't pass silently. C2 is never gated.
+    if (calibration_gates) {
+        for (const char *id : {"C3", "C5"}) {
+            CAPTURE(id);
+            const auto chk = std::ranges::find_if(
+                checks, [&](const coaster::calibrate::Check &entry) { return entry.id == id; });
+            REQUIRE(chk != checks.end());
+            CHECK(chk->hard);
+        }
+        std::size_t timed = 0;
+        for (const coaster::Marker &marker : baked.markers) {
+            if (marker.name == "lift_crest" || std::isnan(marker.target_t_crest)) {
+                continue;
+            }
+            ++timed;
+            const std::string id = "C4-" + marker.name;
+            CAPTURE(id);
+            const auto chk = std::ranges::find_if(
+                checks, [&](const coaster::calibrate::Check &entry) { return entry.id == id; });
+            REQUIRE(chk != checks.end());
+            CHECK(chk->hard);
+        }
+        CHECK(timed == 10);
     }
     for (const auto &chk : checks) {
         if (chk.hard) {

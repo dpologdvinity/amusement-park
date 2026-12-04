@@ -294,6 +294,7 @@ TrainParams parse_train(const json &doc) {
     train_number(obj, "gravity", out.gravity, 9.7, 9.9);
     return out;
 }
+
 std::vector<PlanOverride> parse_plan_overrides(const json &doc) {
     const json &arr = array_of(doc, "plan_overrides");
     std::vector<PlanOverride> out;

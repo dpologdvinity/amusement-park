@@ -110,7 +110,8 @@ inline constexpr double kMaxPlanOverrideOffset = 30.0;
 /// at zero and the fit stays G2. Polyline segments overlapping a range get extra points at most
 /// 5 m apart inside it (sparse OSM straights would otherwise skip the ramps); vertices use the
 /// bisector of their two segments as the normal. Points outside every range are returned
-/// unchanged, in order.
+/// unchanged, in order. A range can't span the loop seam (OSM point 0, the lift crest): it must
+/// lie within `[0, loop length]`, so split a deviation across the crest into two overrides.
 /// @throws std::invalid_argument on fewer than 3 points, a range that is not finite, has
 ///         `b < 0`, `b ≥ e`, ends past the loop length, overlaps (or precedes) the previous
 ///         range, or an offset that is not finite or larger than kMaxPlanOverrideOffset.

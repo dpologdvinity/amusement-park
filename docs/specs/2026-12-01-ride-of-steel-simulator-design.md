@@ -231,7 +231,7 @@ lose the 13% of energy that 73 mph implies (section 7, step 2).
 | 1 ✓ | Energy conservation, dissipation off | drift < 0.1% over one circuit |
 | 2 ✓ | Maximum train speed `ṡ` over the circuit. This is the published "top speed"; it occurs when the train's centre of mass is lowest, in or just after the first valley. | 73 ± 2 mph (reported, not gated) |
 | 3 ✓ | Lift duration on chain | 43 ± 2 s |
-| 4 ✓ | Crest-relative element times vs `pov-timeline.md` `t_crest` (drop bottom 9.5, Hill 2 crest 16, turnaround 24.5–36.5, Hill 3 crest 42, finale 45.5–59.5, brakes 66.5) | each within ± 2 s |
+| 4 ✓ | Crest-relative element times vs `pov-timeline.md` `t_crest` (drop bottom 9.5, Hill 2 crest 16, turnaround 24.5–36.5, Hill 3 crest 42, finale 45.5–59.5, Hill 4 crest 62.3, Hill 5 crest 65.5, brakes 66.5; the Hill 4 and 5 times are from the 5 fps re-check) | each within ± 2 s |
 | 5 ✓ | Total 3D track length | 1,640 ± 50 m |
 | 6 ✓ | Plan-view deviation from OSM centreline | ≤ 5 m outside the station hairpin, except for deviations listed in the calibration report (section 7, priority 2) |
 | 7 ✓ | Rider vertical g | ≤ 4.5 g peak, ≥ −1.0 g peak (airtime present on hill crests: < 0.3 g) |

@@ -10,6 +10,7 @@
 
 #include "doctest/doctest.h"
 #include "fixtures.hpp"
+#include "nlohmann/json.hpp"
 #include "trackgen/pipeline.hpp"
 
 using namespace coaster;
@@ -29,19 +30,22 @@ TEST_CASE("build_track_from_text bakes the Ride of Steel from the repository fil
 }
 
 TEST_CASE("build_track_from_text banks the Ride of Steel across the whole mu_r range") {
-    // The shipped profile must still bank and complete a lap at mu_r = 0.015, the top of the
-    // sourced polyurethane-wheel range (US patent 6,598,919), so recalibrating friction inside
-    // the range can't strand the train on a hill.
+    // The shipped profile must still bank and complete a lap at both ends of the sourced mu_r
+    // range (polyurethane wheels on steel, US patent 6,598,919), so recalibrating friction
+    // inside the range can't strand the train on a hill or leave the bank unconverged.
     const std::string osm = read_repo_file("docs/research/osm-track.geojson");
-    std::string profile = read_repo_file("data/ride-of-steel/profile.json");
-    const std::string key = "\"mu_r\": ";
-    const auto pos = profile.find(key);
-    REQUIRE(pos != std::string::npos);
-    const auto end = profile.find_first_of(",\n}", pos + key.size());
-    profile.replace(pos + key.size(), end - (pos + key.size()), "0.015");
-    const BuiltTrack built = build_track_from_text({.osm_geojson = osm, .profile_json = profile});
-    CHECK(built.profile.train.mu_r == 0.015);
-    CHECK(built.banking.max_change_deg < BankingOptions{}.tol_deg);
+    const nlohmann::json base =
+        nlohmann::json::parse(read_repo_file("data/ride-of-steel/profile.json"));
+    for (const double mu_r : {0.002, 0.015}) {
+        CAPTURE(mu_r);
+        nlohmann::json doc = base;
+        doc["train"]["mu_r"] = mu_r;
+        const std::string profile = doc.dump();
+        const BuiltTrack built =
+            build_track_from_text({.osm_geojson = osm, .profile_json = profile});
+        CHECK(built.profile.train.mu_r == mu_r);
+        CHECK(built.banking.max_change_deg < BankingOptions{}.tol_deg);
+    }
 }
 
 TEST_CASE("build_track_from_text throws runtime_error on malformed text") {
