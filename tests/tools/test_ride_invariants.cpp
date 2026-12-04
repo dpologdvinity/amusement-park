@@ -1,8 +1,9 @@
 /**
  * @file test_ride_invariants.cpp
- * @brief The physics invariants (spec section 8 criteria 1, 7, 8, 9 and 10) on the real Ride of
- *        Steel track baked at build time (RIDE_TRK_PATH): a full ride from the station must
- *        complete and pass every always-hard scorecard check. These are CI gates from day one.
+ * @brief The physics invariants (spec section 8 criteria 1, 7, 8, 9 and 10) and, with
+ *        `calibration_gates`, the calibration targets C3–C5 on the real Ride of Steel track baked
+ *        at build time (RIDE_TRK_PATH): a full ride from the station must complete and pass every
+ *        hard scorecard check.
  */
 #include <algorithm>
 #include <cmath>
@@ -20,10 +21,9 @@
 
 namespace {
 
-/// Whether the calibration targets (C2–C5) gate this test as well as the physics invariants.
-/// Off: C2 (top speed) is still out of range after the calibration pass; see the blockers at the
-/// top of docs/research/calibration-report.md. Flip together with `--gates` in CI.
-constexpr bool calibration_gates = false;
+/// The calibration targets C3–C5 gate this test as well as the physics invariants (C2, the top
+/// speed, is only ever reported). Kept in step with `--gates` in CI.
+constexpr bool calibration_gates = true;
 
 /// The real track baked at build time.
 coaster::BakedTrack ride_track() {
