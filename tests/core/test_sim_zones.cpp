@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <vector>
 
 #include "coaster/sim.hpp"
@@ -277,9 +278,11 @@ TEST_CASE("sim_zones: dispatched train completes a lap and stops in the station"
     CHECK(sim.state().t < 300.0);
 }
 
-TEST_CASE("sim_zones: a station zone spanning the seam drives on lap 0 and holds on lap 1") {
-    // Dispatched with the lead just short of the seam on lap 0, the station drives the train
-    // toward its target speed.
+TEST_CASE(
+    "sim_zones: a station zone spanning the seam drives the first pass and holds the return") {
+    // Dispatched 5 m short of the seam, the station drives the train toward its target speed all
+    // the way out of the zone (10 m past the seam), not just to the seam. When the train comes
+    // back round into the zone it is held.
     const Track track = flat_circle(40.0);
     const double length = track.length();
     const Zone station{.kind = ZoneKind::Station,
@@ -293,14 +296,23 @@ TEST_CASE("sim_zones: a station zone spanning the seam drives on lap 0 and holds
     sim.dispatch();
     sim.set_velocity(0.0);
     CHECK(sim.state().a > 0.0);
-    // Run across the seam: once the lead is past s = 0 the lap is 1 and the target is 0, so the
-    // zone brakes the train instead of holding the dispatch speed.
     for (int i = 0; i < 20000 && sim.state().lap == 0; ++i) {
         sim.step();
     }
     REQUIRE(sim.state().lap == 1);
-    sim.step_n(20000);
-    CHECK(std::abs(sim.state().v) < 0.05);
+    // Past the seam but still inside the zone: still driven toward the target speed.
+    CHECK(sim.state().s < 10.0);
+    CHECK(sim.state().v > 1.0);
+    // Leave the zone, coast round the circle (no forces act outside it) and re-enter.
+    while (sim.state().s < 10.0) {
+        sim.step();
+    }
+    CHECK(sim.state().v > 1.0);
+    for (int i = 0; i < 400000 && !sim.stopped_in_station(); ++i) {
+        sim.step();
+    }
+    CHECK(sim.stopped_in_station());
+    CHECK(sim.state().s >= length - 10.0);
 }
 
 TEST_CASE("sim_zones: the acceleration stored by the step that crosses the seam is current") {
@@ -329,8 +341,8 @@ TEST_CASE("sim_zones: the acceleration stored by the step that crosses the seam 
 
 TEST_CASE("sim_zones: the acceleration stored by a backward seam-crossing step is current") {
     // Mirror of the forward case: the lead rolls back over s = 0, so the lap drops to -1.
-    // Only the Station force depends on the lap, so the Station case is the one that catches a
-    // wrong lap; the other kinds guard against a stale stored acceleration.
+    // The Station force depends on the unwrapped position (`lap·L + s`), so the Station case
+    // catches a wrong lap too; the other kinds guard against a stale stored acceleration.
     const Track track = flat_circle(40.0);
     const double length = track.length();
     for (const ZoneKind kind :
@@ -355,19 +367,25 @@ TEST_CASE("sim_zones: the acceleration stored by a backward seam-crossing step i
 
 TEST_CASE("sim_zones: stopped_in_station needs a full second below 0.01 m/s") {
     const Track track = flat_circle(40.0);
-    const double length = track.length();
     const Zone station{.kind = ZoneKind::Station,
                        .s_begin = 0.0,
                        .s_end = 30.0,
                        .target_speed = 1.5,
                        .max_force = 20000.0,
                        .gain = 2.0};
-    // Start on lap 0, move the lead across the seam, then check the 1 s hold.
-    Simulator sim(track, TrainParams{}, {station}, length - 0.5);
+    // Start inside the station, drive one lap with no forces until the lead is back inside the
+    // zone, then check the 1 s hold.
+    Simulator sim(track, TrainParams{}, {station}, 10.0);
     sim.set_dissipation(kNoForces);
-    sim.set_velocity(2.0);
+    sim.set_velocity(50.0);
     sim.step_n(1000);
+    REQUIRE(sim.state().lap == 0);
+    while (sim.state().lap == 0) {
+        sim.step();
+    }
+    sim.step_n(10);
     REQUIRE(sim.state().lap == 1);
+    REQUIRE(sim.state().s < 30.0);
     CHECK_FALSE(sim.stopped_in_station()); // Moving.
     sim.set_velocity(0.0);
     sim.step_n(998);
@@ -376,4 +394,60 @@ TEST_CASE("sim_zones: stopped_in_station needs a full second below 0.01 m/s") {
     CHECK(sim.stopped_in_station());
     sim.set_velocity(0.5);
     CHECK_FALSE(sim.stopped_in_station());
+}
+
+namespace {
+
+/// A Station [900, 20) that spans the seam of a ~1000 m circle, started at its midpoint (960 m),
+/// i.e. 40 m before the seam. The target speed is high so a whole lap takes a minute, not ten.
+struct SeamStation {
+    Track track = flat_circle(1000.0 / (2.0 * std::numbers::pi));
+    Zone zone{.kind = ZoneKind::Station,
+              .s_begin = 900.0,
+              .s_end = 20.0,
+              .target_speed = 10.0,
+              .max_force = 1e6,
+              .gain = 2.0};
+    static constexpr double kStart = 960.0;
+};
+
+} // namespace
+
+TEST_CASE("sim_zones: a seam-spanning station does not end the ride at the first seam crossing") {
+    const SeamStation fixture;
+    Simulator sim(fixture.track, TrainParams{}, {fixture.zone}, SeamStation::kStart);
+    sim.set_dissipation(kZonesOnly);
+    sim.dispatch();
+    // The lead is 40 m from s = 0 and must be driven out at the station target speed.
+    for (int i = 0; i < 20000 && sim.state().lap == 0; ++i) {
+        sim.step();
+    }
+    REQUIRE(sim.state().lap == 1);
+    sim.dispatch(); // A repeated dispatch keeps the original baseline.
+    for (int i = 0; i < 15000; ++i) {
+        sim.step();
+        REQUIRE_FALSE(sim.stopped_in_station());
+    }
+    // 15 s after the seam the train is still coasting at the target speed, not braked to a halt.
+    CHECK(sim.state().v > 9.9);
+}
+
+TEST_CASE("sim_zones: a seam-spanning station ends the ride after a full lap from dispatch") {
+    const SeamStation fixture;
+    Simulator sim(fixture.track, TrainParams{}, {fixture.zone}, SeamStation::kStart);
+    sim.set_dissipation(kZonesOnly);
+    sim.dispatch();
+    bool stopped = false;
+    for (int i = 0; i < 300000 && !stopped; ++i) {
+        sim.step();
+        stopped = sim.stopped_in_station();
+    }
+    REQUIRE(stopped);
+    // Back at rest in the station on the approach side of the seam, after about 950 m of travel
+    // (a lap minus the 60 m between the dispatch point and the station entrance, plus the stop).
+    CHECK(sim.state().lap == 1);
+    CHECK(sim.state().s >= 900.0);
+    CHECK(sim.state().s < fixture.track.length());
+    CHECK(std::abs(sim.state().v) < 0.01);
+    CHECK(sim.state().t > 40.0);
 }

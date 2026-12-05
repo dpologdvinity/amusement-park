@@ -33,6 +33,9 @@ namespace coaster {
 
 namespace {
 
+/// Slack (m) on the lap check of `stopped_in_station`, for rounding in the unwrapped position.
+constexpr double kReentryTolerance = 1e-6;
+
 /// sign(x) with sign(0) = 0, so a train at rest feels no friction or drag.
 double sign0(double val) {
     if (val > 0.0) {
@@ -100,6 +103,7 @@ Simulator::Simulator(const Track &track, TrainParams params, std::vector<Zone> z
     }
     loads_.resize(static_cast<std::size_t>(params_.cars));
     state_.s = track.wrap(start_s);
+    mark_dispatch_point();
     refresh_accel();
     note_speed();
 }
@@ -118,7 +122,40 @@ void Simulator::set_velocity(double speed) {
     note_speed();
 }
 
-void Simulator::dispatch() { dispatched_ = true; }
+void Simulator::dispatch() {
+    if (dispatched_) {
+        return;
+    }
+    dispatched_ = true;
+    mark_dispatch_point();
+}
+
+double Simulator::travelled(const Phase &phase) const {
+    return (static_cast<double>(phase.lap) * track_->length()) + phase.s - dispatch_arc_;
+}
+
+void Simulator::mark_dispatch_point() {
+    const double length = track_->length();
+    dispatch_arc_ = (static_cast<double>(state_.lap) * length) + state_.s;
+    station_pass_.assign(zones_.size(), StationPass{.exit = 0.0, .reentry = 0.0});
+    for (std::size_t idx = 0; idx < zones_.size(); ++idx) {
+        const Zone &zone = zones_[idx];
+        if (zone.kind != ZoneKind::Station) {
+            continue;
+        }
+        // Forward distance from the dispatch point to the zone's end, in (0, L]: the end of
+        // the zone's first pass.
+        const double to_end = track_->wrap(zone.s_end - state_.s);
+        station_pass_[idx].exit = to_end > 0.0 ? to_end : length;
+        // Distance at which the zone is next entered after a lap: from the dispatch point
+        // back to the zone's start when it is inside the zone, or a lap plus the distance
+        // forward to the zone's start when it is outside.
+        const double back = track_->wrap(state_.s - zone.s_begin);
+        station_pass_[idx].reentry = in_zone(zone, state_.s)
+                                         ? length - back
+                                         : length + track_->wrap(zone.s_begin - state_.s);
+    }
+}
 
 void Simulator::note_speed() {
     if (std::abs(state_.v) >= kStillSpeed) {
@@ -146,9 +183,10 @@ double Simulator::zone_weight(const Zone &zone, double lead_arc) const {
 
 double Simulator::zone_force(const Phase &phase) const {
     const double total_mass = params_.total_mass();
-    const int lap = phase.lap + static_cast<int>(std::floor(phase.s / track_->length()));
+    const double dist = travelled(phase);
     double force = 0.0;
-    for (const Zone &zone : zones_) {
+    for (std::size_t idx = 0; idx < zones_.size(); ++idx) {
+        const Zone &zone = zones_[idx];
         const double weight = zone_weight(zone, phase.s);
         if (weight == 0.0) {
             continue;
@@ -170,7 +208,7 @@ double Simulator::zone_force(const Phase &phase) const {
             lower = 0.0; // Pushes only, which also stops rollback.
             break;
         case ZoneKind::Station:
-            if (!dispatched_ || lap != 0) {
+            if (!dispatched_ || dist >= station_pass_[idx].exit) {
                 target = 0.0; // Held until dispatched, and holds the train on returning.
             }
             break;
@@ -184,15 +222,23 @@ double Simulator::zone_force(const Phase &phase) const {
 }
 
 bool Simulator::stopped_in_station() const {
-    if (state_.lap < 1 || still_since_ < 0) {
+    if (still_since_ < 0) {
         return false;
     }
     if (static_cast<double>(steps_ - still_since_) < kStillTime * kStepRate) {
         return false;
     }
-    return std::ranges::any_of(zones_, [this](const Zone &zone) {
-        return zone.kind == ZoneKind::Station && in_zone(zone, state_.s);
-    });
+    const double dist = travelled({.s = state_.s, .v = state_.v, .lap = state_.lap});
+    for (std::size_t idx = 0; idx < zones_.size(); ++idx) {
+        const Zone &zone = zones_[idx];
+        // The tolerance absorbs rounding in the unwrapped position, so a train that stops
+        // exactly on the zone's entrance still counts as having re-entered it.
+        if (zone.kind == ZoneKind::Station && in_zone(zone, state_.s) &&
+            dist >= station_pass_[idx].reentry - kReentryTolerance) {
+            return true;
+        }
+    }
+    return false;
 }
 
 std::uint8_t Simulator::active_zone_kinds() const {
