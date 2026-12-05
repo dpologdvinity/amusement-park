@@ -11,7 +11,7 @@
 #           tidy        clang-tidy (whole project only; re-configures build/native-release)
 #           actionlint  GitHub workflow syntax
 #           zizmor      GitHub workflow and Dependabot security audit (.github/*.yml)
-#           shell       shellcheck over scripts/*.sh
+#           shell       shellcheck over scripts/*.sh and tests/scripts/*.sh
 #           web         `npm run lint && npm run typecheck` in web/ (needs web/node_modules)
 #           spell       codespell over every tracked file except third_party/ and docs/research/
 # LLVM tools run at the version CI installs (18); see scripts/llvm-tool.sh and LINT_LLVM_VERSION.
@@ -75,7 +75,7 @@ step_zizmor() {
 
 step_shell() {
     echo "== shellcheck"
-    if [ "${#FILES[@]}" -gt 0 ]; then shellcheck "${FILES[@]}"; else shellcheck scripts/*.sh; fi
+    if [ "${#FILES[@]}" -gt 0 ]; then shellcheck "${FILES[@]}"; else shellcheck scripts/*.sh tests/scripts/*.sh; fi
 }
 
 step_spell() {

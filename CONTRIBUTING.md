@@ -31,7 +31,8 @@ scripts/build-wasm.sh    # writes web/src/wasm/generated/coaster.mjs and coaster
 ```
 
 The script installs the emsdk version pinned in `wasm/EMSDK_VERSION` under `~/.cache/emsdk` if it
-is missing (set `EMSDK_DIR` to use another location), configures `emcmake cmake --preset wasm`
+is missing (set `EMSDK_DIR` to use another location; emsdk itself is cloned at the git tag named by
+that version, and CI caches that directory keyed on the file), configures `emcmake cmake --preset wasm`
 and builds. The wasm configure builds only `coaster_core` and the ABI (trackgen, tools and tests
 are skipped when `EMSCRIPTEN` is set), and every wasm compile and link uses `-fwasm-exceptions`.
 To bump Emscripten, change `wasm/EMSDK_VERSION` and rerun the script.

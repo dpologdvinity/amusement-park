@@ -43,3 +43,4 @@ web/public/ride-of-steel.trk
 web/public/ride-of-steel.expect.json
 web/test-results/
 web/playwright-report/
+.emsdk/

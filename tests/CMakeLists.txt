@@ -79,3 +79,8 @@ add_executable(api_preload_tests api/test_coaster_api_preload.cpp)
 target_link_libraries(api_preload_tests PRIVATE coaster_api coaster_core)
 target_include_directories(api_preload_tests PRIVATE ${PROJECT_SOURCE_DIR}/third_party)
 doctest_discover_tests(api_preload_tests TEST_PREFIX "api: ")
+
+# scripts/build-wasm.sh must fail loudly when `emsdk construct_env` fails (fake emsdk, no network).
+add_test(NAME "scripts: build-wasm stops on a failing construct_env"
+         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_build_wasm.sh ${PROJECT_SOURCE_DIR})
+set_tests_properties("scripts: build-wasm stops on a failing construct_env" PROPERTIES TIMEOUT 30)

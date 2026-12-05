@@ -100,14 +100,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      EMSDK_DIR: ${{ github.workspace }}/emsdk-main
+      # build-wasm.sh installs the pinned emsdk here (a clone at the tag in wasm/EMSDK_VERSION);
+      # the cache step below restores it so later runs skip the download.
+      EMSDK_DIR: ${{ github.workspace }}/.emsdk
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Read the pinned emsdk version
-        id: emsdk
-        run: echo "version=$(tr -d '[:space:]' < wasm/EMSDK_VERSION)" >> "$GITHUB_OUTPUT"
       - name: Install toolchain
         run: sudo apt-get update && sudo apt-get install -y ninja-build
       - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
@@ -117,10 +116,10 @@ jobs:
         run: |
           cmake --preset native-release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build --preset native-release --target trackbuild calibrate
-      - uses: mymindstorm/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          version: ${{ steps.emsdk.outputs.version }}
-          actions-cache-folder: emsdk-cache
+          path: ${{ env.EMSDK_DIR }}
+          key: emsdk-${{ runner.os }}-${{ hashFiles('wasm/EMSDK_VERSION') }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
