@@ -95,7 +95,7 @@ export class App {
     assertWebGl2();
     const sim = await CoasterSim.load(await fetchTrack(TRACK_URL));
     if (warpSeconds === null) sim.reset();
-    else warpSim(sim, warpSeconds);
+    else await warpSim(sim, warpSeconds);
     return new App(root, sim, onError);
   }
 

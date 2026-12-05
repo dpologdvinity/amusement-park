@@ -10,8 +10,11 @@ import type { RideSim } from './sim/api';
 /** Longest warp accepted (s); a lap takes about two minutes, so this is generous. */
 export const MAX_WARP_SECONDS = 300;
 
-/** Steps per `step` call (1 s of physics), so one call never blocks the page for long. */
-const STEPS_PER_CHUNK = 1000;
+/**
+ * Steps per `step` call (5 s of physics). The page yields to the event loop between chunks, so it
+ * is blocked for one chunk at a time, not for the whole warp.
+ */
+const STEPS_PER_CHUNK = 5000;
 /** Physics step (s); equals the C++ `Simulator::kDt` (`FixedStepLoop.dt`). */
 const DT = 0.001;
 
@@ -26,11 +29,14 @@ export function parseWarp(search: string): number | null {
   return Number.isFinite(seconds) && seconds > 0 && seconds <= MAX_WARP_SECONDS ? seconds : null;
 }
 
-/** Reset, dispatch and run `seconds` of simulated time (rounded to whole 1 ms steps). */
-export function warpSim(
+/**
+ * Reset, dispatch and run `seconds` of simulated time (rounded to whole 1 ms steps), yielding to
+ * the event loop (`setTimeout(0)`) after each chunk so the page stays responsive.
+ */
+export async function warpSim(
   sim: Pick<RideSim, 'reset' | 'dispatch'> & { step(n: number): void },
   seconds: number,
-): void {
+): Promise<void> {
   sim.reset();
   sim.dispatch();
   let remaining = Math.round(seconds / DT);
@@ -38,5 +44,6 @@ export function warpSim(
     const n = Math.min(remaining, STEPS_PER_CHUNK);
     sim.step(n);
     remaining -= n;
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
   }
 }

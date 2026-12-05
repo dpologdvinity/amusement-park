@@ -41,8 +41,15 @@ try {
         const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
         await page.goto(`${base}?warp=${WARP_SECONDS}`);
         await page.locator('#hud-speed').waitFor({ timeout: 60_000 });
-        // Let a few frames render so the HUD and the scene reflect the warped state.
-        await page.waitForTimeout(5000);
+        // Wait for the warped state to show (speed above 0), then for one more rendered frame.
+        await page.waitForFunction(
+            "parseFloat(document.querySelector('#hud-speed')?.textContent ?? '0') > 0",
+            undefined,
+            { timeout: 60_000 },
+        );
+        await page.evaluate(
+            'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))',
+        );
         mkdirSync(fileURLToPath(new URL('../../docs/images/', import.meta.url)), {
             recursive: true,
         });

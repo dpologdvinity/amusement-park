@@ -59,7 +59,7 @@ checks boot, dispatch and the camera key rather than riding the whole circuit. T
 covered by the Node integration test (`tests/ride.integration.test.ts`).
 
 `npm run screenshot` rebuilds and rewrites `docs/images/ride-pov.png` (1280x720, from the top of
-the lift). It opens the page with `?warp=78`, a screenshot-only option that dispatches the train
+the lift). It opens the page with `?warp=78`, an unsupported debug option (see the README) that dispatches the train
 and fast-forwards the simulation 78 s using the sim's own `reset`/`dispatch`/`step`
 (`web/src/warp.ts`); it never alters the physics.
 

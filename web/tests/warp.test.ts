@@ -26,24 +26,35 @@ describe('parseWarp', () => {
 });
 
 describe('warpSim', () => {
-  it('resets, dispatches, then steps exactly the requested time in chunks', () => {
+  it('resets, dispatches, then steps exactly the requested time in small chunks', async () => {
     const calls: string[] = [];
-    let steps = 0;
-    warpSim(
+    const chunks: number[] = [];
+    await warpSim(
       {
         reset: () => calls.push('reset'),
         dispatch: () => {
           calls.push('dispatch');
           return true;
         },
-        step: (n) => {
-          steps += n;
-          expect(n).toBeLessThanOrEqual(1000);
-        },
+        step: (n) => chunks.push(n),
       },
-      2.5,
+      12.5,
     );
     expect(calls).toEqual(['reset', 'dispatch']);
-    expect(steps).toBe(2500);
+    expect(chunks.reduce((a, b) => a + b, 0)).toBe(12_500);
+    expect(Math.max(...chunks)).toBeLessThanOrEqual(5000);
+    expect(chunks.length).toBeGreaterThan(1);
+  });
+
+  it('yields to the event loop between chunks', async () => {
+    let steps = 0;
+    let ticks = 0;
+    const timer = setInterval(() => {
+      ticks += 1;
+    }, 0);
+    await warpSim({ reset: () => undefined, dispatch: () => true, step: (n) => (steps += n) }, 20);
+    clearInterval(timer);
+    expect(steps).toBe(20_000);
+    expect(ticks).toBeGreaterThan(0);
   });
 });

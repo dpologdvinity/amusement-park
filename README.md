@@ -9,13 +9,10 @@ real rigid-body physics core written in C/C++ rather than scripted animation.
 
 ![First-person view from the top of the lift hill: the track drops away ahead, with the speed and g-force HUD and the minimap](docs/images/ride-pov.png)
 
-> **Status:** the browser ride works end to end (see [Web app](#web-app)). The physics core is
-> still being calibrated against the real ride. Details of the core: The track representation, the train dynamics (gravity,
-> friction, drag), the force zones (chain, tire drive, brake, station) and rider g-forces are in
-> place. Track generation has started: the OSM plan fit and the elevation profile are done, and
-> baking the 3D track is next ([plan](docs/plans/2026-12-01-physics-core.md)). See
-> [`docs/specs/`](docs/specs/) for the design and [`docs/research/`](docs/research/) for reference
-> data on the real ride.
+> **Status:** the browser ride works end to end (see [Web app](#web-app)). The physics core
+> (track, train dynamics, force zones, rider g-forces, track generation and calibration against the
+> real ride's timeline) is done and compiled to WebAssembly. See [`docs/specs/`](docs/specs/) for
+> the design and [`docs/research/`](docs/research/) for reference data on the real ride.
 
 ## Goals
 
@@ -90,6 +87,10 @@ npm run dev           # the ride, at the URL Vite prints
 
 Other scripts: `npm test`, `npm run lint`, `npm run typecheck`, `npm run build`, `npm run e2e`
 (Playwright smoke test) and `npm run screenshot` (regenerates `docs/images/ride-pov.png`).
+
+`?warp=<seconds>` (1 to 300) is an unsupported debug option: it dispatches the train and
+fast-forwards the simulation that long before the first frame (used by `npm run screenshot`). It
+only steps the real simulation; it does not change the physics.
 
 Controls (also buttons on screen):
 

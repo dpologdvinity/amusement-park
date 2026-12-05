@@ -14,7 +14,8 @@ export default defineConfig({
   timeout: 180_000,
   reporter: process.env['CI'] === undefined ? 'list' : [['list'], ['github']],
   webServer: {
-    command: 'npm run build && npm run preview -- --port 4173 --strictPort',
+    // CI has already built dist/ in an earlier step; locally, always serve a fresh build.
+    command: `${process.env['CI'] === undefined ? 'npm run build && ' : ''}npm run preview -- --port 4173 --strictPort`,
     url: 'http://localhost:4173',
     reuseExistingServer: false,
     timeout: 120_000,
