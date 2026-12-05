@@ -30,6 +30,7 @@ import { FixedStepLoop } from './sim/loop';
 import { keyToCommand, RideController, type Command } from './ui/controller';
 import { Hud } from './ui/hud';
 import { ViewportWatch } from './viewport';
+import { warpSim } from './warp';
 
 /** Where the baked track is served from (`npm run build:track` writes it to `public/`). */
 const TRACK_URL = 'ride-of-steel.trk';
@@ -82,12 +83,19 @@ export class App {
    * Check for WebGL, download and load the track, and start the ride loop.
    * @param root    element that receives the canvas and the HUD
    * @param onError called if a later frame throws; the app has already stopped and removed itself
+   * @param warpSeconds if set, dispatch and fast-forward the sim this long before the first frame
+   *                    (screenshots only; see warp.ts)
    * @throws Error naming the cause (no WebGL 2, track download or load failure)
    */
-  static async start(root: HTMLElement, onError: (err: unknown) => void): Promise<App> {
+  static async start(
+    root: HTMLElement,
+    onError: (err: unknown) => void,
+    warpSeconds: number | null = null,
+  ): Promise<App> {
     assertWebGl2();
     const sim = await CoasterSim.load(await fetchTrack(TRACK_URL));
-    sim.reset();
+    if (warpSeconds === null) sim.reset();
+    else warpSim(sim, warpSeconds);
     return new App(root, sim, onError);
   }
 
