@@ -23,10 +23,12 @@ import { buildEnvironment, GROUND_Z } from './scene/environment';
 import { buildSupportGroup, planSupports } from './scene/supports';
 import { buildTrackGroup, styleRanges } from './scene/trackMesh';
 import { buildTrain, poseTrain } from './scene/train';
+import { FrameLoop } from './frameLoop';
 import { CoasterSim, fetchTrack } from './sim/api';
 import { FixedStepLoop } from './sim/loop';
 import { keyToCommand, RideController, type Command } from './ui/controller';
 import { Hud } from './ui/hud';
+import { ViewportWatch } from './viewport';
 
 /** Where the baked track is served from (`npm run build:track` writes it to `public/`). */
 const TRACK_URL = 'ride-of-steel.trk';
@@ -40,15 +42,15 @@ const ORBIT_FOV_DEG = 60;
 const MSAA_SAMPLES = 4;
 
 /**
- * Probe for WebGL on a throw-away canvas (a context created on the ride canvas would fix its
- * attributes before the renderer can ask for its own).
- * @throws Error("WebGL is not available in this browser")
+ * Probe for WebGL 2 (Three.js r163+ no longer supports WebGL 1) on a throw-away canvas; a context
+ * created on the ride canvas would fix its attributes before the renderer can ask for its own.
+ * @throws Error("WebGL is not available in this browser (WebGL 2 is required)")
  */
-function assertWebGl(): void {
+function assertWebGl2(): void {
   const probe = document.createElement('canvas');
-  const gl = probe.getContext('webgl2') ?? probe.getContext('webgl');
+  const gl = probe.getContext('webgl2');
   if (gl === null) {
-    throw new Error('WebGL is not available in this browser');
+    throw new Error('WebGL is not available in this browser (WebGL 2 is required)');
   }
   gl.getExtension('WEBGL_lose_context')?.loseContext(); // free the probe's GPU context
 }
@@ -69,79 +71,122 @@ export class App {
   private readonly hud: Hud;
   private readonly onKeyDown: (event: KeyboardEvent) => void;
   private readonly onResize: () => void;
-  private rafId = 0;
+  private readonly frames: FrameLoop;
+  private readonly viewport = new ViewportWatch();
+  /** Undo actions, in creation order; `teardown` runs them in reverse (also on a failed build). */
+  private readonly cleanups: (() => void)[] = [];
   private lastFrameMs: number | null = null;
   private disposed = false;
 
   /**
    * Check for WebGL, download and load the track, and start the ride loop.
-   * @param root element that receives the canvas and the HUD
-   * @throws Error naming the cause (no WebGL, track download or load failure)
+   * @param root    element that receives the canvas and the HUD
+   * @param onError called if a later frame throws; the app has already stopped and removed itself
+   * @throws Error naming the cause (no WebGL 2, track download or load failure)
    */
-  static async start(root: HTMLElement): Promise<App> {
-    assertWebGl();
+  static async start(root: HTMLElement, onError: (err: unknown) => void): Promise<App> {
+    assertWebGl2();
     const sim = await CoasterSim.load(await fetchTrack(TRACK_URL));
     sim.reset();
-    return new App(root, sim);
+    return new App(root, sim, onError);
   }
 
+  /** Build everything; if that throws, undo what was already built and rethrow. */
   private constructor(
     root: HTMLElement,
     private readonly sim: CoasterSim,
+    onError: (err: unknown) => void,
   ) {
+    this.frames = new FrameLoop(this.frame, (err) => {
+      this.dispose();
+      onError(err);
+    });
     this.canvas = document.createElement('canvas');
     this.canvas.id = 'ride-canvas';
     root.append(this.canvas);
-    this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
-
-    // Scene: environment, track, supports, train.
-    const { trackSamples: samples, zones, trackLength, heartlineHeight } = sim;
-    const styles = styleRanges(zones, trackLength);
-    this.scene.add(
-      buildEnvironment(),
-      buildTrackGroup(samples, zones, heartlineHeight, trackLength),
-      buildSupportGroup(planSupports(samples, heartlineHeight, GROUND_Z, trackLength, styles)),
-    );
-    this.train = buildTrain(sim.snapshot().cars.length);
-    this.scene.add(this.train);
-
-    this.loop = new FixedStepLoop(sim, trackLength);
-    this.controller = new RideController(sim, this.loop);
-    this.orbit = new OrbitFollow(this.orbitCamera, this.canvas);
-
-    // Composer: scene -> fisheye (off by default) -> sRGB output.
-    const target = new THREE.WebGLRenderTarget(1, 1, {
-      type: THREE.HalfFloatType,
-      samples: MSAA_SAMPLES,
+    this.cleanups.push(() => {
+      this.canvas.remove();
     });
-    this.composer = new EffectComposer(this.renderer, target);
-    this.renderPass = new RenderPass(this.scene, this.povCamera);
-    this.fisheyePass = createFisheyePass(FISHEYE_K);
-    this.fisheyePass.enabled = false;
-    this.composer.addPass(this.renderPass);
-    this.composer.addPass(this.fisheyePass);
-    this.composer.addPass(new OutputPass());
+    try {
+      // Renderer, scene, cameras, composer, HUD and listeners; then start the loop.
+      this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
+      this.cleanups.push(() => {
+        this.renderer.forceContextLoss();
+        this.renderer.dispose();
+      });
 
-    this.hud = new Hud(root, (cmd) => {
-      this.apply(cmd);
-    });
-    this.hud.setTrack(samples);
-    this.syncToggles();
+      // Scene: environment, track, supports, train.
+      const { trackSamples: samples, zones, trackLength, heartlineHeight } = sim;
+      const styles = styleRanges(zones, trackLength);
+      this.scene.add(
+        buildEnvironment(),
+        buildTrackGroup(samples, zones, heartlineHeight, trackLength),
+        buildSupportGroup(planSupports(samples, heartlineHeight, GROUND_Z, trackLength, styles)),
+      );
+      this.train = buildTrain(sim.snapshot().cars.length);
+      this.scene.add(this.train);
+      this.cleanups.push(() => {
+        disposeObject(this.scene);
+      });
 
-    this.onResize = (): void => {
+      this.loop = new FixedStepLoop(sim, trackLength);
+      this.controller = new RideController(sim, this.loop);
+      this.orbit = new OrbitFollow(this.orbitCamera, this.canvas);
+      this.cleanups.push(() => {
+        this.orbit.dispose();
+      });
+
+      // Composer: scene -> fisheye (off by default) -> sRGB output.
+      const target = new THREE.WebGLRenderTarget(1, 1, {
+        type: THREE.HalfFloatType,
+        samples: MSAA_SAMPLES,
+      });
+      this.composer = new EffectComposer(this.renderer, target);
+      this.cleanups.push(() => {
+        this.fisheyePass.dispose();
+        this.composer.dispose();
+      });
+      this.renderPass = new RenderPass(this.scene, this.povCamera);
+      this.fisheyePass = createFisheyePass(FISHEYE_K);
+      this.fisheyePass.enabled = false;
+      this.composer.addPass(this.renderPass);
+      this.composer.addPass(this.fisheyePass);
+      this.composer.addPass(new OutputPass());
+
+      this.hud = new Hud(root, (cmd) => {
+        this.apply(cmd);
+      });
+      this.cleanups.push(() => {
+        this.hud.dispose();
+      });
+      this.hud.setTrack(samples);
+      this.syncToggles();
+
+      this.onResize = (): void => {
+        this.resize();
+      };
+      this.onKeyDown = (event: KeyboardEvent): void => {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        const cmd = keyToCommand(event.key);
+        if (cmd === null) return;
+        event.preventDefault(); // Space must not scroll or press a focused button
+        if (!event.repeat) this.apply(cmd);
+      };
+      window.addEventListener('resize', this.onResize);
+      window.addEventListener('keydown', this.onKeyDown);
+      this.cleanups.push(() => {
+        window.removeEventListener('resize', this.onResize);
+        window.removeEventListener('keydown', this.onKeyDown);
+      });
       this.resize();
-    };
-    this.onKeyDown = (event: KeyboardEvent): void => {
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      const cmd = keyToCommand(event.key);
-      if (cmd === null) return;
-      event.preventDefault(); // Space must not scroll or press a focused button
-      if (!event.repeat) this.apply(cmd);
-    };
-    window.addEventListener('resize', this.onResize);
-    window.addEventListener('keydown', this.onKeyDown);
-    this.resize();
-    this.rafId = requestAnimationFrame(this.frame);
+      this.cleanups.push(() => {
+        this.frames.stop();
+      });
+      this.frames.start();
+    } catch (err) {
+      this.teardown();
+      throw err;
+    }
   }
 
   /** Run a command and bring the camera, composer and HUD in line with the new state. */
@@ -171,6 +216,7 @@ export class App {
     const height = window.innerHeight;
     if (!(width > 0) || !(height > 0)) return; // minimised: keep the last good size
     const ratio = window.devicePixelRatio;
+    this.viewport.update(width, height, ratio);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height, false); // CSS (hud.css) sizes the element
     this.composer.setPixelRatio(ratio);
@@ -184,7 +230,10 @@ export class App {
 
   /** One animation frame. Long gaps (hidden tab) are absorbed by the loop's per-frame step cap. */
   private readonly frame = (nowMs: number): void => {
-    this.rafId = requestAnimationFrame(this.frame);
+    // Re-check every frame: a devicePixelRatio change (moving to another monitor) fires no resize.
+    if (this.viewport.update(window.innerWidth, window.innerHeight, window.devicePixelRatio)) {
+      this.resize();
+    }
     const elapsed = this.lastFrameMs === null ? 0 : (nowMs - this.lastFrameMs) / 1000;
     this.lastFrameMs = nowMs;
     this.loop.advance(elapsed);
@@ -211,17 +260,16 @@ export class App {
 
   /** Stop the loop, remove listeners and the DOM, and release GPU resources. */
   dispose(): void {
+    this.teardown();
+  }
+
+  /** Run every cleanup once, newest first; safe on a partly built app and when called twice. */
+  private teardown(): void {
     if (this.disposed) return;
     this.disposed = true;
-    cancelAnimationFrame(this.rafId);
-    window.removeEventListener('resize', this.onResize);
-    window.removeEventListener('keydown', this.onKeyDown);
-    this.orbit.dispose();
-    this.hud.dispose();
-    disposeObject(this.scene);
-    this.fisheyePass.dispose();
-    this.composer.dispose();
-    this.renderer.dispose();
-    this.canvas.remove();
+    for (const cleanup of this.cleanups.reverse()) {
+      cleanup();
+    }
+    this.cleanups.length = 0;
   }
 }

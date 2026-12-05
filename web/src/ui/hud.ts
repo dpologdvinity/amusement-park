@@ -72,13 +72,15 @@ export class Hud {
       lateral: make(gRow, 'span'),
       longitudinal: make(gRow, 'span'),
     };
-    this.status = make(make(this.readouts, 'div'), 'div', 'hud-status');
 
     this.minimapCanvas = make(this.container, 'canvas', 'minimap');
     this.minimapCanvas.width = MINIMAP_SIZE;
     this.minimapCanvas.height = MINIMAP_SIZE;
 
-    this.bar = make(this.container, 'div', 'hud-buttons');
+    // The status line and the buttons stay visible when the readouts are hidden (H).
+    const bottom = make(this.container, 'div', 'hud-bottom');
+    this.status = make(bottom, 'div', 'hud-status');
+    this.bar = make(bottom, 'div', 'hud-buttons');
     this.pauseLabel = root.ownerDocument.createTextNode('Pause');
     for (const { command, label, key } of BUTTONS) {
       const button = make(this.bar, 'button');

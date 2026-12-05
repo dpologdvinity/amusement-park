@@ -75,6 +75,17 @@ describe('Hud', () => {
     expect(root.querySelector<HTMLElement>('#hud-buttons')?.hidden).toBe(false);
   });
 
+  it('keeps the status line visible when the HUD is hidden', () => {
+    const root = document.createElement('div');
+    const hud = new Hud(root, () => undefined);
+    hud.update(snap({ atRestInStation: true, dispatched: false }), { paused: false });
+    hud.setVisible(false);
+    const status = root.querySelector<HTMLElement>('#hud-status');
+    expect(status?.textContent).toContain('Ready');
+    expect(status?.closest('#hud-readouts')).toBeNull();
+    expect(status?.closest<HTMLElement>('[hidden]')).toBeNull();
+  });
+
   it('dispose removes the HUD from the page', () => {
     const root = document.createElement('div');
     const hud = new Hud(root, () => undefined);

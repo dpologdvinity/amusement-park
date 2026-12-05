@@ -16,7 +16,11 @@ class FakeSim implements RideSim {
   resets = 0;
   dispatches = 0;
 
+  /** When true, dispatch() refuses even from the station (e.g. the core rejects it). */
+  refuse = false;
+
   reset(): void {
+    events.push('reset');
     this.resets++;
     this.atRest = true;
     this.dispatched = false;
@@ -24,7 +28,8 @@ class FakeSim implements RideSim {
   }
 
   dispatch(): boolean {
-    if (!this.atRest || this.dispatched) return false;
+    events.push('dispatch');
+    if (this.refuse || !this.atRest || this.dispatched) return false;
     this.dispatches++;
     this.dispatched = true;
     this.atRest = false;
@@ -48,16 +53,21 @@ class FakeSim implements RideSim {
   }
 }
 
+/** Shared call log, so tests can assert the ORDER of sim and loop calls. */
+const events: string[] = [];
+
 /** A fake loop recording resyncs. */
 class FakeLoop {
   paused = false;
   resyncs = 0;
   resync(): void {
     this.resyncs++;
+    events.push('resync');
   }
 }
 
 function make(): { sim: FakeSim; loop: FakeLoop; ctl: RideController } {
+  events.length = 0;
   const sim = new FakeSim();
   const loop = new FakeLoop();
   return { sim, loop, ctl: new RideController(sim, loop) };
@@ -104,7 +114,17 @@ describe('RideController dispatch', () => {
     ctl.run('dispatch');
     expect(sim.resets).toBe(1);
     expect(sim.dispatches).toBe(1);
-    expect(loop.resyncs).toBeGreaterThanOrEqual(1);
+    expect(loop.resyncs).toBe(2);
+    expect(events).toEqual(['reset', 'resync', 'dispatch', 'resync']);
+  });
+
+  it('resyncs after the reset even when the dispatch that follows is refused', () => {
+    const { sim, ctl } = make();
+    sim.dispatched = true;
+    sim.complete = true;
+    sim.refuse = true;
+    ctl.run('dispatch');
+    expect(events).toEqual(['reset', 'resync', 'dispatch']);
   });
 
   it('canDispatch matches the gate', () => {

@@ -62,8 +62,26 @@
   white-space: nowrap;
 }
 
+#hud-bottom {
+  position: absolute;
+  bottom: 1rem;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 #hud-status {
   font-size: 0.95rem;
+  background: rgba(0, 0, 0, 0.45);
+  border-radius: 6px;
+  padding: 0.3rem 0.7rem;
+}
+
+#hud-status:empty {
+  display: none;
 }
 
 #minimap {
@@ -77,10 +95,6 @@
 }
 
 #hud-buttons {
-  position: absolute;
-  bottom: 1rem;
-  left: 50%;
-  transform: translateX(-50%);
   display: flex;
   flex-wrap: wrap;
   justify-content: center;

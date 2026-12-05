@@ -85,6 +85,7 @@ export class RideController {
     }
     if (snapshot.rideComplete) {
       this.sim.reset();
+      this.loop.resync(); // the old state is gone whether or not the dispatch below succeeds
     }
     if (this.sim.dispatch()) {
       this.loop.resync();
