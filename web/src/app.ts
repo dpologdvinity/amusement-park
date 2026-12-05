@@ -29,6 +29,7 @@ import { CoasterSim, fetchTrack } from './sim/api';
 import { FixedStepLoop } from './sim/loop';
 import { keyToCommand, RideController, type Command } from './ui/controller';
 import { Hud } from './ui/hud';
+import { composerTargetOptions } from './renderTarget';
 import { cappedPixelRatio, ViewportWatch } from './viewport';
 import { warpSim } from './warp';
 
@@ -40,8 +41,6 @@ const NEAR = 0.1;
 const FAR = 5000;
 /** Vertical FOV of the outside camera (degrees). */
 const ORBIT_FOV_DEG = 60;
-/** MSAA samples of the composer's render target (the composer bypasses the canvas antialiasing). */
-const MSAA_SAMPLES = 4;
 /** How long a lost WebGL context may take to come back before the ride gives up (ms). */
 const CONTEXT_RESTORE_MS = 2000;
 
@@ -153,10 +152,7 @@ export class App {
       });
 
       // Composer: scene -> fisheye (off by default) -> sRGB output.
-      const target = new THREE.WebGLRenderTarget(1, 1, {
-        type: THREE.HalfFloatType,
-        samples: MSAA_SAMPLES,
-      });
+      const target = new THREE.WebGLRenderTarget(1, 1, composerTargetOptions(this.renderer));
       this.cleanups.add(() => {
         target.dispose();
       });

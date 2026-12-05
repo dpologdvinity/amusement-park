@@ -31,6 +31,11 @@ vi.mock('three', async (importOriginal) => {
       return 1;
     }
     setSize(): void {}
+    /** No colour-float extension, as on the browsers the 8-bit fallback exists for. */
+    extensions = { has: (): boolean => false };
+    getContext(): object {
+      return {};
+    }
     getSize(target: InstanceType<typeof actual.Vector2>): InstanceType<typeof actual.Vector2> {
       return target.set(1, 1);
     }
@@ -195,13 +200,15 @@ describe('App frame failure', () => {
 });
 
 describe('App WebGL context loss', () => {
-  /** Start the app and return its canvas. */
-  async function start(onError: (err: unknown) => void): Promise<HTMLCanvasElement> {
+  /** Start the app and return the root it mounted into and its canvas. */
+  async function start(
+    onError: (err: unknown) => void,
+  ): Promise<{ root: HTMLElement; canvas: HTMLCanvasElement }> {
     const root = document.createElement('div');
     await App.start(root, onError);
     const canvas = root.querySelector<HTMLCanvasElement>('canvas#ride-canvas');
     if (canvas === null) throw new Error('no ride canvas');
-    return canvas;
+    return { root, canvas };
   }
 
   beforeEach(() => {
@@ -213,7 +220,8 @@ describe('App WebGL context loss', () => {
 
   it('reports "The graphics context was lost" if it is not restored within 2 s', async () => {
     const onError = vi.fn();
-    const canvas = await start(onError);
+    const { root, canvas } = await start(onError);
+    expect(root.contains(canvas)).toBe(true);
     const lost = new Event('webglcontextlost', { cancelable: true });
     canvas.dispatchEvent(lost);
     expect(lost.defaultPrevented).toBe(true); // lets the browser restore the context
@@ -222,12 +230,12 @@ describe('App WebGL context loss', () => {
     vi.advanceTimersByTime(1);
     expect(onError).toHaveBeenCalledOnce();
     expect(String(onError.mock.calls[0]?.[0])).toContain('The graphics context was lost');
-    expect(canvas.isConnected).toBe(false); // the app tore itself down first
+    expect(root.contains(canvas)).toBe(false); // the app tore itself down first
   });
 
   it('stays quiet when the context is restored in time', async () => {
     const onError = vi.fn();
-    const canvas = await start(onError);
+    const { canvas } = await start(onError);
     canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
     vi.advanceTimersByTime(1000);
     canvas.dispatchEvent(new Event('webglcontextrestored'));
