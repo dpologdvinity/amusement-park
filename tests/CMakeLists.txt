@@ -3,7 +3,7 @@ add_library(coaster_test_support STATIC support/test_tracks.cpp)
 target_link_libraries(coaster_test_support PUBLIC coaster_core)
 target_include_directories(coaster_test_support PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
-add_executable(coaster_tests core/test_vec3.cpp core/test_track.cpp core/test_baked.cpp
+add_executable(coaster_tests core/test_vec3.cpp core/test_track.cpp core/test_baked.cpp core/test_car_pose.cpp
                               core/test_sim_gravity.cpp core/test_sim_dissipation.cpp
                               core/test_sim_zones.cpp core/test_rider.cpp)
 target_link_libraries(coaster_tests PRIVATE coaster_core coaster_test_support)
@@ -65,3 +65,22 @@ endforeach()
 # Rejected by the up-front profile shape check, so it never reaches the plan fit (about 30 s
 # under ASan); the cap is generous for a JSON parse.
 set_tests_properties("calibrate cli: rejects a malformed profile" PROPERTIES TIMEOUT 10)
+
+# C ABI (wasm/coaster_api.h) built natively; reads the baked real track like tools_tests.
+add_executable(api_tests api/test_coaster_api.cpp)
+target_link_libraries(api_tests PRIVATE coaster_api coaster_core)
+target_include_directories(api_tests PRIVATE ${PROJECT_SOURCE_DIR}/third_party)
+target_compile_definitions(api_tests PRIVATE RIDE_TRK_PATH="${RIDE_TRK_PATH}")
+add_dependencies(api_tests ride_of_steel_trk)
+doctest_discover_tests(api_tests TEST_PREFIX "api: ")
+
+# Pre-load behaviour needs a process that never loads a ride, so it is its own executable.
+add_executable(api_preload_tests api/test_coaster_api_preload.cpp)
+target_link_libraries(api_preload_tests PRIVATE coaster_api coaster_core)
+target_include_directories(api_preload_tests PRIVATE ${PROJECT_SOURCE_DIR}/third_party)
+doctest_discover_tests(api_preload_tests TEST_PREFIX "api: ")
+
+# scripts/build-wasm.sh must fail loudly when `emsdk construct_env` fails (fake emsdk, no network).
+add_test(NAME "scripts: build-wasm stops on a failing construct_env"
+         COMMAND bash ${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_build_wasm.sh ${PROJECT_SOURCE_DIR})
+set_tests_properties("scripts: build-wasm stops on a failing construct_env" PROPERTIES TIMEOUT 30)

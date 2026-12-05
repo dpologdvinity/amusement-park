@@ -32,3 +32,15 @@ docs/research/raw/
 .idea/
 *.swp
 .DS_Store
+
+# Emscripten output (scripts/build-wasm.sh)
+web/src/wasm/generated/
+
+# Web app (web/)
+web/node_modules/
+web/dist/
+web/public/ride-of-steel.trk
+web/public/ride-of-steel.expect.json
+web/test-results/
+web/playwright-report/
+.emsdk/

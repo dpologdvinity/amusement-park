@@ -85,6 +85,11 @@ RideRun run_ride(const BakedTrack &baked, const TrainParams &train, double max_s
 /// soft until better energy-loss data exists.
 std::vector<Check> score(const RideRun &run, const BakedTrack &baked, bool calibration_gates);
 
+/// The scorecard as one JSON document (`calibrate --json`):
+/// `{"checks": [{"id", "hard", "pass", "detail"}, ...], "max_speed_mps": <run.max_speed>}`.
+/// The web build reads `max_speed_mps` to check the WASM ride against the native one.
+[[nodiscard]] std::string scorecard_json(const std::vector<Check> &checks, const RideRun &run);
+
 /// True if every hard check in @p checks passes.
 [[nodiscard]] bool hard_checks_pass(const std::vector<Check> &checks);
 

@@ -412,7 +412,8 @@ BakedTrack bake_track(const PlanCurve &plan, const Profile &profile,
     }
 
     // 5. Zones and markers from sh to s.
-    BakedTrack baked{.track = Track(std::move(out), length), .zones = {}, .markers = {}};
+    BakedTrack baked{
+        .track = Track(std::move(out), length), .zones = {}, .markers = {}, .train = profile.train};
     for (const ZoneSpec &spec : profile.zones) {
         Zone zone{.kind = spec.kind,
                   .s_begin = bake_sh_to_s(plan, elev, spec.sh_begin),

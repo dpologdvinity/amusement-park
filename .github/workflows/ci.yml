@@ -1,6 +1,8 @@
 # CI: build and test the C++ sources on every push/PR to master, in three configurations
 # (gcc release + static analysis, clang debug with ASan/UBSan, gcc debug with coverage), plus
-# workflow, shell and spelling lint. Every leg uses a CMake preset so it can be reproduced locally.
+# workflow, shell and spelling lint, and the web job (WebAssembly build, TypeScript lint, tests,
+# production build and a Playwright smoke test). Every C++ leg uses a CMake preset so it can be
+# reproduced locally.
 name: CI
 
 on:
@@ -90,3 +92,74 @@ jobs:
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
       - name: Lint workflows, scripts and spelling
         run: scripts/lint.sh meta
+
+  # The browser front end: the physics core compiled to WebAssembly plus the Vite/TypeScript app.
+  # The native trackbuild bakes the real track and calibrate writes the native top speed the
+  # integration test compares the WASM ride against.
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      # build-wasm.sh installs the pinned emsdk here (a clone at the tag in wasm/EMSDK_VERSION);
+      # the cache step below restores it so later runs skip the download.
+      EMSDK_DIR: ${{ github.workspace }}/.emsdk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install toolchain
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - uses: hendrikmuhs/ccache-action@e91f31892a1d1b8c44424b1a94c0b7f52d337168 # v1.2.26
+        with:
+          key: web-native-release
+      - name: Build trackbuild and calibrate
+        run: |
+          cmake --preset native-release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build --preset native-release --target trackbuild calibrate
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.EMSDK_DIR }}
+          key: emsdk-${{ runner.os }}-${{ hashFiles('wasm/EMSDK_VERSION') }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        working-directory: web
+        run: npm ci
+      - name: Build WebAssembly
+        working-directory: web
+        run: npm run build:wasm
+      - name: Bake the track
+        working-directory: web
+        run: npm run build:track
+      - name: Lint
+        working-directory: web
+        run: npm run lint
+      - name: Typecheck
+        working-directory: web
+        run: npm run typecheck
+      - name: Test
+        working-directory: web
+        run: npm test
+      - name: Build
+        working-directory: web
+        run: npm run build
+      # Chromium for the smoke test; the browser download is cached by lockfile hash, and the
+      # system libraries are installed every run (cheap when the browser is already cached).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+      - name: Install Chromium
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end smoke test
+        working-directory: web
+        run: npm run e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: web/dist
+          if-no-files-found: error

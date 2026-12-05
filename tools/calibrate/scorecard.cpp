@@ -39,6 +39,7 @@
 #include "coaster/rider.hpp"
 #include "coaster/sim.hpp"
 #include "coaster/stall.hpp"
+#include "nlohmann/json.hpp"
 
 namespace coaster::calibrate {
 namespace {
@@ -271,9 +272,9 @@ RideRun run_ride(const BakedTrack &baked, const TrainParams &train, double max_s
     if (!std::isfinite(max_sim_seconds) || !(max_sim_seconds > 0.0)) {
         throw std::invalid_argument("run_ride: max_sim_seconds must be positive and finite");
     }
-    const auto station = std::ranges::find_if(
+    const bool has_station = std::ranges::any_of(
         baked.zones, [](const Zone &zone) { return zone.kind == ZoneKind::Station; });
-    if (station == baked.zones.end()) {
+    if (!has_station) {
         throw std::invalid_argument("run_ride: the track has no Station zone");
     }
     const auto lift = std::ranges::find_if(
@@ -282,11 +283,8 @@ RideRun run_ride(const BakedTrack &baked, const TrainParams &train, double max_s
         throw std::invalid_argument("run_ride: the track has no lift_crest marker");
     }
 
-    // Midpoint of the station's interval; one that spans the seam (s_begin > s_end) covers
-    // [s_begin, L) and [0, s_end), so its midpoint lies half its length past s_begin.
     const double length = baked.track.length();
-    const double station_end = station->s_end + (station->s_begin > station->s_end ? length : 0.0);
-    const double start = baked.track.wrap(0.5 * (station->s_begin + station_end));
+    const double start = station_start_s(baked);
     Simulator sim(baked.track, train, baked.zones, start);
     sim.dispatch();
     std::optional<RideMeter> meter;
@@ -395,6 +393,16 @@ std::vector<Check> score(const RideRun &run, const BakedTrack &baked, bool calib
         "max g step, zone acting " + fixed(run.max_zone_g_step, 4) + " g (<= 0.5)");
     add(out, "C10", true, run.completed, run.completed ? "stopped in the station" : run.failure);
     return out;
+}
+
+std::string scorecard_json(const std::vector<Check> &checks, const RideRun &run) {
+    nlohmann::json listed = nlohmann::json::array();
+    for (const Check &chk : checks) {
+        listed.push_back(
+            {{"id", chk.id}, {"hard", chk.hard}, {"pass", chk.pass}, {"detail", chk.detail}});
+    }
+    const nlohmann::json doc = {{"checks", listed}, {"max_speed_mps", run.max_speed}};
+    return doc.dump();
 }
 
 bool hard_checks_pass(const std::vector<Check> &checks) {

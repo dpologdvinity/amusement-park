@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -21,6 +22,20 @@ using namespace coaster::test;
 namespace {
 
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+
+/// Non-default values for every TrainParams field, so a dropped or reordered field shows up.
+TrainParams sample_train() {
+    return {.cars = 6,
+            .riders_per_car = 2,
+            .car_mass_empty = 912.5,
+            .rider_mass = 71.25,
+            .car_pitch = 2.75,
+            .com_offset = -0.35,
+            .mu_r = 0.0042,
+            .cda = 1.625,
+            .air_density = 1.19,
+            .gravity = 9.80665};
+}
 
 BakedTrack sample_baked() {
     return BakedTrack{
@@ -46,6 +61,7 @@ BakedTrack sample_baked() {
                 {.name = "\xe2\x9b\xb0 hill", .s = 6.5, .target_t_crest = 17.1},
                 {.name = "", .s = 11.0, .target_t_crest = kNaN},
             },
+        .train = sample_train(),
     };
 }
 
@@ -101,6 +117,17 @@ TEST_CASE("baked: round trip preserves every field exactly") {
         CHECK(same_bits(back.markers[i].target_t_crest, orig.markers[i].target_t_crest));
     }
     CHECK(std::isnan(back.markers[2].target_t_crest));
+
+    CHECK(back.train.cars == orig.train.cars);
+    CHECK(back.train.riders_per_car == orig.train.riders_per_car);
+    CHECK(same_bits(back.train.car_mass_empty, orig.train.car_mass_empty));
+    CHECK(same_bits(back.train.rider_mass, orig.train.rider_mass));
+    CHECK(same_bits(back.train.car_pitch, orig.train.car_pitch));
+    CHECK(same_bits(back.train.com_offset, orig.train.com_offset));
+    CHECK(same_bits(back.train.mu_r, orig.train.mu_r));
+    CHECK(same_bits(back.train.cda, orig.train.cda));
+    CHECK(same_bits(back.train.air_density, orig.train.air_density));
+    CHECK(same_bits(back.train.gravity, orig.train.gravity));
 }
 
 TEST_CASE("baked: round trip works with no zones and no markers") {
@@ -111,18 +138,18 @@ TEST_CASE("baked: round trip works with no zones and no markers") {
     CHECK(back.track.samples().size() == orig.track.samples().size());
 }
 
-TEST_CASE("baked: binary layout is v1 little-endian") {
+TEST_CASE("baked: binary layout is v2 little-endian") {
     const BakedTrack orig = sample_baked();
     const std::vector<std::uint8_t> bytes = serialize_baked(orig);
     CHECK(std::string(bytes.begin(), bytes.begin() + 4) == "RTRK");
-    CHECK(read_u32(bytes, 4) == 1U);
+    CHECK(read_u32(bytes, 4) == 2U);
     const std::size_t count = orig.track.samples().size();
     CHECK(read_u32(bytes, 16) == count);
     // header(20) + samples(19 doubles each) + n_zones(4) + zones(1 + 5 doubles each)
-    // + n_markers(4) + markers(2 + name + 2 doubles each)
+    // + n_markers(4) + markers(2 + name + 2 doubles each) + train(2 i32 + 8 doubles)
     const std::size_t names = 10 + 8 + 0; // "lift crest", 3-byte glyph + " hill", ""
-    const std::size_t expected =
-        20 + (count * 19 * 8) + 4 + (2 * (1 + 40)) + 4 + ((3 * (2 + 16)) + names);
+    const std::size_t expected = 20 + (count * 19 * 8) + 4 + (2 * (1 + 40)) + 4 +
+                                 ((3 * (2 + 16)) + names) + (2 * 4) + (8 * 8);
     CHECK(bytes.size() == expected);
     CHECK(read_u32(bytes, 20 + (count * 19 * 8)) == 2U);
 }
@@ -138,10 +165,47 @@ TEST_CASE("baked: bad magic throws runtime_error mentioning magic") {
     }
 }
 
-TEST_CASE("baked: unsupported version throws runtime_error") {
+TEST_CASE("baked: versions other than 2 throw runtime_error") {
+    for (const std::uint8_t version : {std::uint8_t{0}, std::uint8_t{3}}) {
+        std::vector<std::uint8_t> bytes = serialize_baked(sample_baked());
+        bytes[4] = version;
+        CHECK_THROWS_AS((void)parse_baked(bytes), std::runtime_error);
+    }
+}
+
+TEST_CASE("baked: a v1 file is rejected with a rebuild hint") {
     std::vector<std::uint8_t> bytes = serialize_baked(sample_baked());
-    bytes[4] = 2;
-    CHECK_THROWS_AS((void)parse_baked(bytes), std::runtime_error);
+    bytes[4] = 1;
+    try {
+        (void)parse_baked(bytes);
+        FAIL("expected std::runtime_error");
+    } catch (const std::runtime_error &err) {
+        const std::string what = err.what();
+        CHECK(what.find("version 1") != std::string::npos);
+        CHECK(what.find("rebuild it with trackbuild") != std::string::npos);
+    }
+}
+
+TEST_CASE("baked: station_start_s is the midpoint of a normal Station zone") {
+    BakedTrack baked{.track = flat_circle(100.0), .zones = {}, .markers = {}};
+    baked.zones = {Zone{.kind = ZoneKind::Chain, .s_begin = 10.0, .s_end = 20.0},
+                   Zone{.kind = ZoneKind::Station, .s_begin = 100.0, .s_end = 140.0}};
+    CHECK(station_start_s(baked) == doctest::Approx(120.0));
+}
+
+TEST_CASE("baked: station_start_s wraps the midpoint of a seam-spanning Station zone") {
+    BakedTrack baked{
+        .track = flat_circle(1000.0 / (2.0 * std::numbers::pi)), .zones = {}, .markers = {}};
+    const double length = baked.track.length();
+    baked.zones = {Zone{.kind = ZoneKind::Station, .s_begin = length - 50.0, .s_end = 50.0}};
+    CHECK(station_start_s(baked) == doctest::Approx(0.0).epsilon(1e-9));
+    baked.zones = {Zone{.kind = ZoneKind::Station, .s_begin = length - 30.0, .s_end = 50.0}};
+    CHECK(station_start_s(baked) == doctest::Approx(10.0));
+}
+
+TEST_CASE("baked: station_start_s throws without a Station zone") {
+    const BakedTrack baked{.track = flat_circle(100.0), .zones = {}, .markers = {}};
+    CHECK_THROWS_AS((void)station_start_s(baked), std::invalid_argument);
 }
 
 TEST_CASE("baked: every truncation of a valid file throws runtime_error") {

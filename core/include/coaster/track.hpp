@@ -15,6 +15,11 @@
 
 namespace coaster {
 
+/// Height of the rider's chest (the heartline) above the rail plane, along the track `up`
+/// (m). The rail-plane centre is `heartline - kHeartlineHeight * up`. Defined once here so no
+/// consumer hard-codes it.
+inline constexpr double kHeartlineHeight = 1.1;
+
 /// One stored sample. `s` is its arc length; derivatives are with respect to `s`.
 /// `Track` does not check that `d1` is unit length or that `up` is unit length and perpendicular
 /// to `d1`; the bake step (`trackgen::bake_track`) enforces that orthonormality on every sample it
