@@ -64,6 +64,7 @@ describe('scene on the real track', () => {
       GROUND_Z,
       sim.trackLength,
       styleRanges(sim.zones, sim.trackLength),
+      sim.zones,
     );
     const supports = buildSupportGroup(specs);
     const totalMs = performance.now() - started;

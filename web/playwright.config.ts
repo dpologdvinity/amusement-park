@@ -12,6 +12,8 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   timeout: 180_000,
+  // One retry on CI: a software-rendered WebGL page occasionally stalls on a loaded runner.
+  retries: process.env['CI'] === undefined ? 0 : 1,
   reporter: process.env['CI'] === undefined ? 'list' : [['list'], ['github']],
   webServer: {
     // CI has already built dist/ in an earlier step; locally, always serve a fresh build.

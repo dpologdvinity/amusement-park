@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildSupportGroup, planSupports } from '../src/scene/supports';
+import type { TrackSamples, ZoneRange } from '../src/sim/api';
 import type { TrackStyleRange } from '../src/scene/trackMesh';
 import { helixTrack, lineTrack, type SyntheticTrack } from './helpers/syntheticTrack';
 
@@ -113,6 +114,82 @@ describe('planSupports', () => {
     expect(constrained).toBeGreaterThan(0);
     // Upper-turn columns end on the lower turn, not on the ground.
     expect(specs.some((spec) => spec.base[2] > GROUND + 5)).toBe(true);
+  });
+});
+
+/**
+ * Two straight tracks along x packed into one sample set: a lower one at y = 0, z = 10 (s in
+ * [0, 200)) and an upper one at y = `offset`, z = 40 (s in [200, 400)) running over it.
+ */
+function crossingLines(offset: number): SyntheticTrack {
+  const lower = lineTrack(200, 10, 0.25).samples;
+  const upper = lineTrack(200, 40, 0.25).samples;
+  const n = lower.s.length;
+  const samples: TrackSamples = {
+    s: new Float64Array(2 * n),
+    pos: new Float64Array(6 * n),
+    tangent: new Float64Array(6 * n),
+    up: new Float64Array(6 * n),
+  };
+  samples.s.set(lower.s);
+  samples.pos.set(lower.pos);
+  samples.tangent.set(lower.tangent);
+  samples.up.set(lower.up);
+  for (let i = 0; i < n; i++) {
+    samples.s[n + i] = 200 + (upper.s[i] ?? 0);
+    samples.pos.set([upper.pos[3 * i] ?? 0, offset, 40], 3 * (n + i));
+    samples.tangent.set(upper.tangent.subarray(3 * i, 3 * i + 3), 3 * (n + i));
+    samples.up.set(upper.up.subarray(3 * i, 3 * i + 3), 3 * (n + i));
+  }
+  return { samples, trackLength: 400 };
+}
+
+/** Plan supports for `crossingLines`, with the lower track optionally a Chain zone (catwalk). */
+function planCrossing(offset: number, lowerIsChain: boolean): ReturnType<typeof planSupports> {
+  const track = crossingLines(offset);
+  const zones: ZoneRange[] = lowerIsChain ? [{ kind: 'Chain', sBegin: 0, sEnd: 200 }] : [];
+  return planSupports(
+    track.samples,
+    HEARTLINE,
+    GROUND,
+    track.trackLength,
+    [{ sBegin: 0, sEnd: 400, style: 'main' }],
+    zones,
+  );
+}
+
+/** Upper-track supports (their tops are at the upper rail plane, over x in [30, 170]). */
+function upperLattices(specs: ReturnType<typeof planSupports>): ReturnType<typeof planSupports> {
+  return specs.filter((spec) => spec.top[2] > 30 && spec.top[0] > 30 && spec.top[0] < 170);
+}
+
+describe('support footprint clearance', () => {
+  // Lower envelope half-width 0.8 m + lattice leg reach about 1.09 m + 0.3 m margin = 2.19 m.
+  it('shortens a lattice tower 2.0 m off the axis of lower track (footprint overlaps the train)', () => {
+    const towers = upperLattices(planCrossing(2.0, false));
+    expect(towers.length).toBeGreaterThan(10);
+    for (const tower of towers) {
+      expect(tower.base[2]).toBeGreaterThanOrEqual(10 + LOWER_CLEARANCE);
+    }
+  });
+
+  it('shortens a lattice tower 2.2 m off the axis of a lower Chain zone (catwalk reaches 1.95 m)', () => {
+    const towers = upperLattices(planCrossing(2.2, true));
+    expect(towers.length).toBeGreaterThan(10);
+    for (const tower of towers) {
+      expect(tower.base[2]).toBeGreaterThanOrEqual(10 + LOWER_CLEARANCE);
+    }
+  });
+
+  it('leaves a tower alone when its whole footprint clears the lower train', () => {
+    const towers = upperLattices(planCrossing(2.5, false));
+    expect(towers.length).toBeGreaterThan(10);
+    expect(towers.every((tower) => tower.base[2] === GROUND)).toBe(true);
+  });
+
+  it('still clears a lower Chain zone out to the catwalk, footprint and margin (about 3.3 m)', () => {
+    expect(upperLattices(planCrossing(3.2, true)).every((t) => t.base[2] > GROUND)).toBe(true);
+    expect(upperLattices(planCrossing(3.5, true)).every((t) => t.base[2] === GROUND)).toBe(true);
   });
 });
 

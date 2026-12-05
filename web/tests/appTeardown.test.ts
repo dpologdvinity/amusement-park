@@ -2,7 +2,8 @@
  * @file appTeardown.test.ts
  * @brief App failure paths with a fake renderer (jsdom has no GL): a construction failure and a
  *        frame failure both clean up fully, keep the ORIGINAL error, and still reach `onError`
- *        even when a cleanup itself throws.
+ *        even when a cleanup itself throws. Also a lost WebGL context that is not restored, and
+ *        the device-pixel-ratio cap.
  * @vitest-environment jsdom
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,13 +17,16 @@ const state = vi.hoisted(() => ({
   rendererDisposeError: null as Error | null,
   contextLosses: 0,
   trackGeometryDisposed: 0,
+  pixelRatios: [] as number[],
 }));
 
 vi.mock('three', async (importOriginal) => {
   const actual = await importOriginal<typeof import('three')>();
   /** Just enough of WebGLRenderer for EffectComposer and App; jsdom cannot create a context. */
   class FakeRenderer {
-    setPixelRatio(): void {}
+    setPixelRatio(ratio: number): void {
+      state.pixelRatios.push(ratio);
+    }
     getPixelRatio(): number {
       return 1;
     }
@@ -134,6 +138,7 @@ beforeEach(() => {
   state.rendererDisposeError = null;
   state.contextLosses = 0;
   state.trackGeometryDisposed = 0;
+  state.pixelRatios = [];
   frames = [];
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(((id: string) =>
     id === 'webgl2' ? { getExtension: () => null } : null) as HTMLCanvasElement['getContext']);
@@ -186,5 +191,78 @@ describe('App frame failure', () => {
     // The other cleanups still ran: no canvas, no HUD, and no further frame was scheduled.
     expect(root.childElementCount).toBe(0);
     expect(frames).toHaveLength(0);
+  });
+});
+
+describe('App WebGL context loss', () => {
+  /** Start the app and return its canvas. */
+  async function start(onError: (err: unknown) => void): Promise<HTMLCanvasElement> {
+    const root = document.createElement('div');
+    await App.start(root, onError);
+    const canvas = root.querySelector<HTMLCanvasElement>('canvas#ride-canvas');
+    if (canvas === null) throw new Error('no ride canvas');
+    return canvas;
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reports "The graphics context was lost" if it is not restored within 2 s', async () => {
+    const onError = vi.fn();
+    const canvas = await start(onError);
+    const lost = new Event('webglcontextlost', { cancelable: true });
+    canvas.dispatchEvent(lost);
+    expect(lost.defaultPrevented).toBe(true); // lets the browser restore the context
+    vi.advanceTimersByTime(1999);
+    expect(onError).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(onError).toHaveBeenCalledOnce();
+    expect(String(onError.mock.calls[0]?.[0])).toContain('The graphics context was lost');
+    expect(canvas.isConnected).toBe(false); // the app tore itself down first
+  });
+
+  it('stays quiet when the context is restored in time', async () => {
+    const onError = vi.fn();
+    const canvas = await start(onError);
+    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    vi.advanceTimersByTime(1000);
+    canvas.dispatchEvent(new Event('webglcontextrestored'));
+    vi.advanceTimersByTime(5000);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('removes its listeners and timer on dispose', async () => {
+    const onError = vi.fn();
+    const root = document.createElement('div');
+    const app = await App.start(root, onError);
+    const canvas = root.querySelector('canvas#ride-canvas');
+    canvas?.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
+    app.dispose();
+    vi.advanceTimersByTime(5000);
+    expect(onError).not.toHaveBeenCalled();
+    const late = new Event('webglcontextlost', { cancelable: true });
+    canvas?.dispatchEvent(late);
+    expect(late.defaultPrevented).toBe(false); // no listener left
+    vi.advanceTimersByTime(5000);
+    expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+describe('App pixel ratio', () => {
+  it('caps the renderer pixel ratio at 2 on a 3x display', async () => {
+    vi.stubGlobal('devicePixelRatio', 3);
+    await App.start(document.createElement('div'), vi.fn());
+    expect(state.pixelRatios.length).toBeGreaterThan(0);
+    expect(Math.max(...state.pixelRatios)).toBe(2);
+  });
+
+  it('passes a ratio below the cap through', async () => {
+    vi.stubGlobal('devicePixelRatio', 1.5);
+    await App.start(document.createElement('div'), vi.fn());
+    expect(Math.max(...state.pixelRatios)).toBe(1.5);
   });
 });

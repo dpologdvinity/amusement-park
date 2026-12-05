@@ -16,14 +16,17 @@ import './hud.css';
 const MINIMAP_SIZE = 360;
 const MINIMAP_PADDING = 18;
 
-/** Button bar contents: command, label and the key that does the same. */
-const BUTTONS: readonly { command: Command; label: string; key: string }[] = [
-  { command: 'dispatch', label: 'Dispatch', key: 'Space' },
-  { command: 'pause', label: 'Pause', key: 'P' },
-  { command: 'restart', label: 'Restart', key: 'R' },
-  { command: 'camera', label: 'Camera', key: 'C' },
-  { command: 'hud', label: 'HUD', key: 'H' },
-  { command: 'fisheye', label: 'Fisheye', key: 'F' },
+/**
+ * Button bar contents: command, visible label, the accessible name (`aria-label`, the action
+ * rather than the terse label) and the key that does the same (`aria-keyshortcuts`).
+ */
+const BUTTONS: readonly { command: Command; label: string; name: string; key: string }[] = [
+  { command: 'dispatch', label: 'Dispatch', name: 'Dispatch', key: 'Space' },
+  { command: 'pause', label: 'Pause', name: 'Pause', key: 'P' },
+  { command: 'restart', label: 'Restart', name: 'Restart', key: 'R' },
+  { command: 'camera', label: 'Camera', name: 'Switch camera', key: 'C' },
+  { command: 'hud', label: 'HUD', name: 'Toggle HUD', key: 'H' },
+  { command: 'fisheye', label: 'Fisheye', name: 'Toggle fisheye', key: 'F' },
 ];
 
 /** Per-frame inputs the snapshot does not carry. */
@@ -76,17 +79,23 @@ export class Hud {
     this.minimapCanvas = make(this.container, 'canvas', 'minimap');
     this.minimapCanvas.width = MINIMAP_SIZE;
     this.minimapCanvas.height = MINIMAP_SIZE;
+    this.minimapCanvas.setAttribute('role', 'img');
+    this.minimapCanvas.setAttribute('aria-label', "Track map showing the train's position");
 
     // The status line and the buttons stay visible when the readouts are hidden (H).
     const bottom = make(this.container, 'div', 'hud-bottom');
     this.status = make(bottom, 'div', 'hud-status');
+    this.status.setAttribute('role', 'status'); // announce "Ready" / "Paused" changes
+    this.status.setAttribute('aria-live', 'polite');
     this.bar = make(bottom, 'div', 'hud-buttons');
     this.pauseLabel = root.ownerDocument.createTextNode('Pause');
-    for (const { command, label, key } of BUTTONS) {
+    for (const { command, label, name, key } of BUTTONS) {
       const button = make(this.bar, 'button');
       button.type = 'button';
       button.tabIndex = -1; // keys drive the ride; a focused button would also react to Space
       button.dataset['command'] = command;
+      button.setAttribute('aria-label', name);
+      button.setAttribute('aria-keyshortcuts', key);
       button.append(command === 'pause' ? this.pauseLabel : label);
       make(button, 'kbd').textContent = key;
       this.buttons.set(command, button);
@@ -141,6 +150,7 @@ export class Hud {
     const dispatchButton = this.buttons.get('dispatch');
     if (dispatchButton !== undefined) dispatchButton.disabled = !dispatchable;
     this.pauseLabel.data = state.paused ? 'Resume' : 'Pause';
+    this.buttons.get('pause')?.setAttribute('aria-label', this.pauseLabel.data);
     this.status.textContent = state.paused
       ? 'Paused'
       : snapshot.rideComplete

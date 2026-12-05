@@ -29,7 +29,7 @@ import { CoasterSim, fetchTrack } from './sim/api';
 import { FixedStepLoop } from './sim/loop';
 import { keyToCommand, RideController, type Command } from './ui/controller';
 import { Hud } from './ui/hud';
-import { ViewportWatch } from './viewport';
+import { cappedPixelRatio, ViewportWatch } from './viewport';
 import { warpSim } from './warp';
 
 /** Where the baked track is served from (`npm run build:track` writes it to `public/`). */
@@ -42,6 +42,8 @@ const FAR = 5000;
 const ORBIT_FOV_DEG = 60;
 /** MSAA samples of the composer's render target (the composer bypasses the canvas antialiasing). */
 const MSAA_SAMPLES = 4;
+/** How long a lost WebGL context may take to come back before the ride gives up (ms). */
+const CONTEXT_RESTORE_MS = 2000;
 
 /**
  * Probe for WebGL 2 (Three.js r163+ no longer supports WebGL 1) on a throw-away canvas; a context
@@ -105,13 +107,15 @@ export class App {
     private readonly sim: CoasterSim,
     onError: (err: unknown) => void,
   ) {
-    this.frames = new FrameLoop(this.frame, (err) => {
+    // Every fatal error (a frame that threw, a context that never came back) ends here.
+    const fail = (err: unknown): void => {
       try {
         this.dispose(); // never throws (Teardown isolates each cleanup), but be sure of the next line
       } finally {
         onError(err); // the user must always see the original error
       }
-    });
+    };
+    this.frames = new FrameLoop(this.frame, fail);
     this.canvas = document.createElement('canvas');
     this.canvas.id = 'ride-canvas';
     root.append(this.canvas);
@@ -126,13 +130,17 @@ export class App {
         this.renderer.dispose();
       });
 
+      this.watchContextLoss(fail);
+
       // Scene: environment, track, supports, train.
       const { trackSamples: samples, zones, trackLength, heartlineHeight } = sim;
       const styles = styleRanges(zones, trackLength);
       this.addToScene(buildEnvironment());
       this.addToScene(buildTrackGroup(samples, zones, heartlineHeight, trackLength));
       this.addToScene(
-        buildSupportGroup(planSupports(samples, heartlineHeight, GROUND_Z, trackLength, styles)),
+        buildSupportGroup(
+          planSupports(samples, heartlineHeight, GROUND_Z, trackLength, styles, zones),
+        ),
       );
       this.train = buildTrain(sim.snapshot().cars.length);
       this.addToScene(this.train);
@@ -202,6 +210,33 @@ export class App {
     }
   }
 
+  /**
+   * Treat a lost WebGL context as fatal unless the browser restores it within
+   * `CONTEXT_RESTORE_MS`. `preventDefault` on the loss event is what allows a restore at all.
+   */
+  private watchContextLoss(fail: (err: unknown) => void): void {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const clear = (): void => {
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+    };
+    const onLost = (event: Event): void => {
+      event.preventDefault();
+      clear();
+      timer = setTimeout(() => {
+        timer = null;
+        fail(new Error('The graphics context was lost'));
+      }, CONTEXT_RESTORE_MS);
+    };
+    this.canvas.addEventListener('webglcontextlost', onLost);
+    this.canvas.addEventListener('webglcontextrestored', clear);
+    this.cleanups.add(() => {
+      clear();
+      this.canvas.removeEventListener('webglcontextlost', onLost);
+      this.canvas.removeEventListener('webglcontextrestored', clear);
+    });
+  }
+
   /** Add a group to the scene and register its disposal the moment it exists. */
   private addToScene(group: THREE.Group): void {
     this.scene.add(group);
@@ -236,7 +271,7 @@ export class App {
     const width = window.innerWidth;
     const height = window.innerHeight;
     if (!(width > 0) || !(height > 0)) return; // minimised: keep the last good size
-    const ratio = window.devicePixelRatio;
+    const ratio = cappedPixelRatio(window.devicePixelRatio);
     this.viewport.update(width, height, ratio);
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height, false); // CSS (hud.css) sizes the element

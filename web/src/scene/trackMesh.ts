@@ -46,6 +46,8 @@ const CATWALK_INNER = -1.3;
 const CATWALK_OUTER = -1.9;
 const CATWALK_HEIGHT = -0.45;
 const HANDRAIL_LATERAL = -1.95;
+/** How far the Chain-zone catwalk reaches from the rail-plane centre, sideways (m). */
+export const CATWALK_REACH = -HANDRAIL_LATERAL;
 const HANDRAIL_HEIGHT = 0.55;
 const HANDRAIL_RADIUS = 0.025;
 const CATWALK_POST_PITCH = 2.5;

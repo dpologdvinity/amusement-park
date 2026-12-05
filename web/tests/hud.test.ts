@@ -92,4 +92,45 @@ describe('Hud', () => {
     hud.dispose();
     expect(root.childElementCount).toBe(0);
   });
+
+  describe('accessibility', () => {
+    it('makes the status line a polite live region', () => {
+      const root = document.createElement('div');
+      new Hud(root, () => undefined);
+      const status = root.querySelector('#hud-status');
+      expect(status?.getAttribute('role')).toBe('status');
+      expect(status?.getAttribute('aria-live')).toBe('polite');
+    });
+
+    it('labels the minimap canvas as an image', () => {
+      const root = document.createElement('div');
+      new Hud(root, () => undefined);
+      const map = root.querySelector('canvas#minimap');
+      expect(map?.getAttribute('role')).toBe('img');
+      expect(map?.getAttribute('aria-label')).toBe("Track map showing the train's position");
+    });
+
+    it('gives every button an action name and its keyboard shortcut', () => {
+      const root = document.createElement('div');
+      const hud = new Hud(root, () => undefined);
+      const expected: Record<string, [string, string]> = {
+        dispatch: ['Dispatch', 'Space'],
+        pause: ['Pause', 'P'],
+        restart: ['Restart', 'R'],
+        camera: ['Switch camera', 'C'],
+        hud: ['Toggle HUD', 'H'],
+        fisheye: ['Toggle fisheye', 'F'],
+      };
+      for (const [command, [label, key]] of Object.entries(expected)) {
+        const button = root.querySelector(`button[data-command="${command}"]`);
+        expect(button?.getAttribute('aria-label')).toBe(label);
+        expect(button?.getAttribute('aria-keyshortcuts')).toBe(key);
+      }
+      // The Pause button turns into Resume; its accessible name must follow.
+      hud.update(snap(), { paused: true });
+      expect(root.querySelector('button[data-command="pause"]')?.getAttribute('aria-label')).toBe(
+        'Resume',
+      );
+    });
+  });
 });
