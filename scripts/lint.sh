@@ -5,12 +5,14 @@
 #        scripts/lint.sh <step> [file...]  (one step; with files, only those files are checked)
 #   groups: cpp   = format, cppcheck, tidy
 #           meta  = actionlint, zizmor, shell, spell
+#           web   = eslint, prettier and tsc over web/ (skipped until `npm ci` has run there)
 #   steps:  format      clang-format, dry run (.cpp/.hpp/.h under core, trackgen, tools, wasm, tests)
 #           cppcheck    static analysis (whole project only; needs every translation unit)
 #           tidy        clang-tidy (whole project only; re-configures build/native-release)
 #           actionlint  GitHub workflow syntax
 #           zizmor      GitHub workflow and Dependabot security audit (.github/*.yml)
 #           shell       shellcheck over scripts/*.sh
+#           web         `npm run lint && npm run typecheck` in web/ (needs web/node_modules)
 #           spell       codespell over every tracked file except third_party/ and docs/research/
 # LLVM tools run at the version CI installs (18); see scripts/llvm-tool.sh and LINT_LLVM_VERSION.
 # The pre-commit hooks run only the fast steps (format, actionlint, zizmor, shell, spell).
@@ -80,7 +82,7 @@ step_spell() {
     echo "== codespell"
     # Vendored code and raw research data are not ours to spell-check. codespell ignores its own
     # `skip` setting for files named on the command line, so the filter lives here.
-    local skipped='^(third_party|docs/research)/'
+    local skipped='^(third_party|docs/research)/|^web/package-lock\.json$'
     if [ "${#FILES[@]}" -gt 0 ]; then
         printf '%s\0' "${FILES[@]}"
     else
@@ -88,11 +90,23 @@ step_spell() {
     fi | { grep -zvE "$skipped" || true; } | xargs -0 -r codespell --
 }
 
+# ESLint, Prettier and the TypeScript checker; only when the web dependencies are installed, so
+# the C++-only checkouts and the `lint` CI job (which has no Node toolchain step) still pass.
+step_web() {
+    if [ ! -d web/node_modules ]; then
+        echo "== web (skipped: run 'npm ci' in web/ first)"
+        return 0
+    fi
+    echo "== web (eslint, prettier, tsc)"
+    (cd web && npm run lint && npm run typecheck)
+}
+
 group_cpp() { step_format; step_cppcheck; step_tidy; }
 group_meta() { step_actionlint; step_zizmor; step_shell; step_spell; }
+group_web() { step_web; }
 
 case "${1:-}" in
-    format | cppcheck | tidy | actionlint | zizmor | shell | spell)
+    format | cppcheck | tidy | actionlint | zizmor | shell | spell | web)
         step="$1"
         shift
         FILES=("$@")
@@ -102,11 +116,12 @@ case "${1:-}" in
 esac
 
 groups=("$@")
-[ "${#groups[@]}" -gt 0 ] || groups=(cpp meta)
+[ "${#groups[@]}" -gt 0 ] || groups=(cpp meta web)
 for group in "${groups[@]}"; do
     case "$group" in
         cpp) group_cpp ;;
         meta) group_meta ;;
+        web) group_web ;;
         *) echo "lint.sh: unknown group or step '$group' (see the usage at the top)" >&2; exit 2 ;;
     esac
 done

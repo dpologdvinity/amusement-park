@@ -23,5 +23,5 @@ cmake --build --preset wasm
 
 out=web/src/wasm/generated
 mkdir -p "$out"
-cp build/wasm/wasm/coaster.mjs build/wasm/wasm/coaster.wasm "$out/"
+cp build/wasm/wasm/coaster.mjs build/wasm/wasm/coaster.wasm wasm/coaster.d.mts "$out/"
 ls -l "$out"

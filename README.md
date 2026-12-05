@@ -68,4 +68,21 @@ pass and detail, plus the measured `max_speed_mps`) instead of the table. The sa
 The first calibration pass, its scorecard and the targets still out of reach are in
 [docs/research/calibration-report.md](docs/research/calibration-report.md).
 
+## Web app
+
+The browser front end (`web/`) runs the C++ physics core compiled to WebAssembly. It needs Node 24,
+npm, and the native `trackbuild` and `calibrate` tools (the track is baked natively; `calibrate`
+records the top speed the WASM ride is tested against). The first `build:wasm` downloads the
+Emscripten SDK pinned in `wasm/EMSDK_VERSION` to `~/.cache/emsdk`.
+
+```sh
+cmake --preset native-release
+cmake --build --preset native-release --target trackbuild calibrate
+cd web
+npm ci
+npm run build:wasm    # web/src/wasm/generated/coaster.{mjs,wasm}
+npm run build:track   # web/public/ride-of-steel.trk and ride-of-steel.expect.json
+npm run dev           # or: npm test, npm run lint, npm run typecheck, npm run build
+```
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md).

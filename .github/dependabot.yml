@@ -8,3 +8,9 @@ updates:
     # Wait a week before proposing a brand-new release (supply-chain hygiene).
     cooldown:
       default-days: 7
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
