@@ -32,3 +32,6 @@ docs/research/raw/
 .idea/
 *.swp
 .DS_Store
+
+# Emscripten output (scripts/build-wasm.sh)
+web/src/wasm/generated/

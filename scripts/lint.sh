@@ -5,7 +5,7 @@
 #        scripts/lint.sh <step> [file...]  (one step; with files, only those files are checked)
 #   groups: cpp   = format, cppcheck, tidy
 #           meta  = actionlint, zizmor, shell, spell
-#   steps:  format      clang-format, dry run (.cpp/.hpp under core, trackgen, tools, tests)
+#   steps:  format      clang-format, dry run (.cpp/.hpp/.h under core, trackgen, tools, wasm, tests)
 #           cppcheck    static analysis (whole project only; needs every translation unit)
 #           tidy        clang-tidy (whole project only; re-configures build/native-release)
 #           actionlint  GitHub workflow syntax
@@ -26,17 +26,17 @@ FILES=()
 # Source directories that contain at least one .cpp file. cppcheck and clang-tidy only analyse
 # translation units, so directories without one yet are skipped.
 cpp_dirs() {
-    for d in core trackgen tools; do [ -d "$d" ] && has_cpp "$d" && echo "$d"; done
+    for d in core trackgen tools wasm; do [ -d "$d" ] && has_cpp "$d" && echo "$d"; done
     return 0
 }
 
 step_format() {
     echo "== clang-format"
     if [ "${#FILES[@]}" -gt 0 ]; then
-        printf '%s\0' "${FILES[@]}" | { grep -zE '\.(cpp|hpp)$' || true; }
+        printf '%s\0' "${FILES[@]}" | { grep -zE '\.(cpp|hpp|h)$' || true; }
     else
-        mapfile -t all < <(dirs core trackgen tools tests)
-        find "${all[@]}" \( -name '*.cpp' -o -name '*.hpp' \) -print0
+        mapfile -t all < <(dirs core trackgen tools wasm tests)
+        find "${all[@]}" \( -name '*.cpp' -o -name '*.hpp' -o -name '*.h' \) -print0
     fi | xargs -0 -r scripts/llvm-tool.sh clang-format --dry-run --Werror
 }
 
@@ -44,7 +44,7 @@ step_cppcheck() {
     local src inc=()
     mapfile -t src < <(cpp_dirs)
     [ "${#src[@]}" -gt 0 ] || return 0
-    for d in core/include trackgen/include tools/include; do [ -d "$d" ] && inc+=("-I$d"); done
+    for d in core/include trackgen/include tools/include wasm; do [ -d "$d" ] && inc+=("-I$d"); done
     echo "== cppcheck"
     cppcheck --enable=warning,performance --error-exitcode=1 --quiet "${inc[@]}" "${src[@]}"
 }

@@ -65,3 +65,11 @@ endforeach()
 # Rejected by the up-front profile shape check, so it never reaches the plan fit (about 30 s
 # under ASan); the cap is generous for a JSON parse.
 set_tests_properties("calibrate cli: rejects a malformed profile" PROPERTIES TIMEOUT 10)
+
+# C ABI (wasm/coaster_api.h) built natively; reads the baked real track like tools_tests.
+add_executable(api_tests api/test_coaster_api.cpp)
+target_link_libraries(api_tests PRIVATE coaster_api coaster_core)
+target_include_directories(api_tests PRIVATE ${PROJECT_SOURCE_DIR}/third_party)
+target_compile_definitions(api_tests PRIVATE RIDE_TRK_PATH="${RIDE_TRK_PATH}")
+add_dependencies(api_tests ride_of_steel_trk)
+doctest_discover_tests(api_tests TEST_PREFIX "api: ")

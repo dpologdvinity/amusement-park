@@ -20,6 +20,22 @@ Two more presets match the CI legs (use the same name for configure, build and t
 The test presets run ctest with 4 parallel jobs (the CI runners have 4 vCPUs); pass `-j N` to
 override.
 
+## WebAssembly build
+
+`wasm/coaster_api.h` is a plain-C ABI over the physics core (one global ride; the snapshot layout
+is documented in the header). It is built natively for the tests (`tests/api`, ctest names start
+with `api:`) and compiled to WebAssembly with Emscripten:
+
+```sh
+scripts/build-wasm.sh    # writes web/src/wasm/generated/coaster.mjs and coaster.wasm (gitignored)
+```
+
+The script installs the emsdk version pinned in `wasm/EMSDK_VERSION` under `~/.cache/emsdk` if it
+is missing (set `EMSDK_DIR` to use another location), configures `emcmake cmake --preset wasm`
+and builds. The wasm configure builds only `coaster_core` and the ABI (trackgen, tools and tests
+are skipped when `EMSCRIPTEN` is set), and every wasm compile and link uses `-fwasm-exceptions`.
+To bump Emscripten, change `wasm/EMSDK_VERSION` and rerun the script.
+
 Warnings are errors (`-Wall -Wextra -Wpedantic -Werror -Wconversion -Wshadow`).
 
 After changing the profile, the OSM export, the track builder or the physics, check the
