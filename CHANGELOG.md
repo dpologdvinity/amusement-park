@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lens, HUD (speed, g, minimap) and keyboard controls.
 - Web: Playwright smoke test (`npm run e2e`, run in CI), `npm run screenshot` and the README
   screenshot; `?warp=<seconds>` page option used only to capture it.
+- Web: a failed physics step (`coaster_step` now returns a status) and a lost WebGL context that
+  is not restored within 2 s show the error screen; HUD accessibility labels; the pixel ratio is
+  capped at 2; support columns keep their own footprint clear of lower track.
 - Repository scaffolding and design documentation.
 - Core: sampled closed track with quintic Hermite evaluation and the baked-track binary format.
 - Core: 1-DOF Lagrangian train simulator with gravity, rolling friction, aerodynamic drag, and

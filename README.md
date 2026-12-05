@@ -88,9 +88,9 @@ npm run dev           # the ride, at the URL Vite prints
 Other scripts: `npm test`, `npm run lint`, `npm run typecheck`, `npm run build`, `npm run e2e`
 (Playwright smoke test) and `npm run screenshot` (regenerates `docs/images/ride-pov.png`).
 
-`?warp=<seconds>` (1 to 300) is an unsupported debug option: it dispatches the train and
-fast-forwards the simulation that long before the first frame (used by `npm run screenshot`). It
-only steps the real simulation; it does not change the physics.
+`?warp=<seconds>` (a number greater than 0 and at most 300) is an unsupported debug option: it
+dispatches the train and fast-forwards the simulation that long before the first frame (used by
+`npm run screenshot`). It only steps the real simulation; it does not change the physics.
 
 Controls (also buttons on screen):
 
