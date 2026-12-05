@@ -14,7 +14,12 @@ export interface SampleQueryContext {
   readonly RENDERBUFFER: number;
   readonly RGBA16F: number;
   readonly SAMPLES: number;
-  getInternalformatParameter(target: number, internalformat: number, pname: number): Int32Array;
+  /** Returns `null` on a lost context (WebGL2 spec), so callers must not assume an array. */
+  getInternalformatParameter(
+    target: number,
+    internalformat: number,
+    pname: number,
+  ): Int32Array | null;
 }
 
 /** The slice of `THREE.WebGLRenderer` used here (so tests need no GL context). */
@@ -43,6 +48,7 @@ export function composerTargetOptions(renderer: TargetProbe): TargetOptions {
   // A WebGL1 context has no renderbuffer sample query (and no multisampled targets).
   if (!('getInternalformatParameter' in gl)) return { type: THREE.HalfFloatType, samples: 0 };
   const supported = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES);
-  const usable = Array.from(supported).filter((count) => count <= MSAA_SAMPLES);
+  // A context lost before startup answers null: treat it as "no multisampling".
+  const usable = Array.from(supported ?? []).filter((count) => count <= MSAA_SAMPLES);
   return { type: THREE.HalfFloatType, samples: usable.length > 0 ? Math.max(...usable) : 0 };
 }

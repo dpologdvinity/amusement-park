@@ -11,8 +11,11 @@ const GL_RENDERBUFFER = 0x8d41;
 const GL_RGBA16F = 0x881a;
 const GL_SAMPLES = 0x80a9;
 
-/** A probe whose extensions are `exts` and whose RGBA16F supports `samples` (descending). */
-function probe(exts: string[], samples: number[]): TargetProbe & { queries: number[][] } {
+/**
+ * A probe whose extensions are `exts` and whose RGBA16F supports `samples` (descending); `null`
+ * mimics the query on a lost context.
+ */
+function probe(exts: string[], samples: number[] | null): TargetProbe & { queries: number[][] } {
   const queries: number[][] = [];
   return {
     queries,
@@ -21,9 +24,13 @@ function probe(exts: string[], samples: number[]): TargetProbe & { queries: numb
       RENDERBUFFER: GL_RENDERBUFFER,
       RGBA16F: GL_RGBA16F,
       SAMPLES: GL_SAMPLES,
-      getInternalformatParameter: (target: number, format: number, pname: number): Int32Array => {
+      getInternalformatParameter: (
+        target: number,
+        format: number,
+        pname: number,
+      ): Int32Array | null => {
         queries.push([target, format, pname]);
-        return Int32Array.from(samples);
+        return samples === null ? null : Int32Array.from(samples);
       },
     }),
   };
@@ -52,6 +59,11 @@ describe('composerTargetOptions', () => {
 
   it('uses no MSAA when RGBA16F supports no multisampling', () => {
     const opts = composerTargetOptions(probe(['EXT_color_buffer_float'], []));
+    expect(opts).toEqual({ type: THREE.HalfFloatType, samples: 0 });
+  });
+
+  it('uses no MSAA when the sample query returns null (context lost at startup)', () => {
+    const opts = composerTargetOptions(probe(['EXT_color_buffer_float'], null));
     expect(opts).toEqual({ type: THREE.HalfFloatType, samples: 0 });
   });
 
