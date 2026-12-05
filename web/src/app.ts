@@ -24,6 +24,7 @@ import { buildSupportGroup, planSupports } from './scene/supports';
 import { buildTrackGroup, styleRanges } from './scene/trackMesh';
 import { buildTrain, poseTrain } from './scene/train';
 import { FrameLoop } from './frameLoop';
+import { Teardown } from './teardown';
 import { CoasterSim, fetchTrack } from './sim/api';
 import { FixedStepLoop } from './sim/loop';
 import { keyToCommand, RideController, type Command } from './ui/controller';
@@ -74,9 +75,8 @@ export class App {
   private readonly frames: FrameLoop;
   private readonly viewport = new ViewportWatch();
   /** Undo actions, in creation order; `teardown` runs them in reverse (also on a failed build). */
-  private readonly cleanups: (() => void)[] = [];
+  private readonly cleanups = new Teardown();
   private lastFrameMs: number | null = null;
-  private disposed = false;
 
   /**
    * Check for WebGL, download and load the track, and start the ride loop.
@@ -98,19 +98,22 @@ export class App {
     onError: (err: unknown) => void,
   ) {
     this.frames = new FrameLoop(this.frame, (err) => {
-      this.dispose();
-      onError(err);
+      try {
+        this.dispose(); // never throws (Teardown isolates each cleanup), but be sure of the next line
+      } finally {
+        onError(err); // the user must always see the original error
+      }
     });
     this.canvas = document.createElement('canvas');
     this.canvas.id = 'ride-canvas';
     root.append(this.canvas);
-    this.cleanups.push(() => {
+    this.cleanups.add(() => {
       this.canvas.remove();
     });
     try {
       // Renderer, scene, cameras, composer, HUD and listeners; then start the loop.
       this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true });
-      this.cleanups.push(() => {
+      this.cleanups.add(() => {
         this.renderer.forceContextLoss();
         this.renderer.dispose();
       });
@@ -118,21 +121,18 @@ export class App {
       // Scene: environment, track, supports, train.
       const { trackSamples: samples, zones, trackLength, heartlineHeight } = sim;
       const styles = styleRanges(zones, trackLength);
-      this.scene.add(
-        buildEnvironment(),
-        buildTrackGroup(samples, zones, heartlineHeight, trackLength),
+      this.addToScene(buildEnvironment());
+      this.addToScene(buildTrackGroup(samples, zones, heartlineHeight, trackLength));
+      this.addToScene(
         buildSupportGroup(planSupports(samples, heartlineHeight, GROUND_Z, trackLength, styles)),
       );
       this.train = buildTrain(sim.snapshot().cars.length);
-      this.scene.add(this.train);
-      this.cleanups.push(() => {
-        disposeObject(this.scene);
-      });
+      this.addToScene(this.train);
 
       this.loop = new FixedStepLoop(sim, trackLength);
       this.controller = new RideController(sim, this.loop);
       this.orbit = new OrbitFollow(this.orbitCamera, this.canvas);
-      this.cleanups.push(() => {
+      this.cleanups.add(() => {
         this.orbit.dispose();
       });
 
@@ -141,13 +141,18 @@ export class App {
         type: THREE.HalfFloatType,
         samples: MSAA_SAMPLES,
       });
+      this.cleanups.add(() => {
+        target.dispose();
+      });
       this.composer = new EffectComposer(this.renderer, target);
-      this.cleanups.push(() => {
-        this.fisheyePass.dispose();
+      this.cleanups.add(() => {
         this.composer.dispose();
       });
       this.renderPass = new RenderPass(this.scene, this.povCamera);
       this.fisheyePass = createFisheyePass(FISHEYE_K);
+      this.cleanups.add(() => {
+        this.fisheyePass.dispose();
+      });
       this.fisheyePass.enabled = false;
       this.composer.addPass(this.renderPass);
       this.composer.addPass(this.fisheyePass);
@@ -156,7 +161,7 @@ export class App {
       this.hud = new Hud(root, (cmd) => {
         this.apply(cmd);
       });
-      this.cleanups.push(() => {
+      this.cleanups.add(() => {
         this.hud.dispose();
       });
       this.hud.setTrack(samples);
@@ -174,12 +179,12 @@ export class App {
       };
       window.addEventListener('resize', this.onResize);
       window.addEventListener('keydown', this.onKeyDown);
-      this.cleanups.push(() => {
+      this.cleanups.add(() => {
         window.removeEventListener('resize', this.onResize);
         window.removeEventListener('keydown', this.onKeyDown);
       });
       this.resize();
-      this.cleanups.push(() => {
+      this.cleanups.add(() => {
         this.frames.stop();
       });
       this.frames.start();
@@ -187,6 +192,14 @@ export class App {
       this.teardown();
       throw err;
     }
+  }
+
+  /** Add a group to the scene and register its disposal the moment it exists. */
+  private addToScene(group: THREE.Group): void {
+    this.scene.add(group);
+    this.cleanups.add(() => {
+      disposeObject(group);
+    });
   }
 
   /** Run a command and bring the camera, composer and HUD in line with the new state. */
@@ -263,13 +276,8 @@ export class App {
     this.teardown();
   }
 
-  /** Run every cleanup once, newest first; safe on a partly built app and when called twice. */
+  /** Run every cleanup once, newest first. Safe on a partly built app and when called twice. */
   private teardown(): void {
-    if (this.disposed) return;
-    this.disposed = true;
-    for (const cleanup of this.cleanups.reverse()) {
-      cleanup();
-    }
-    this.cleanups.length = 0;
+    this.cleanups.run();
   }
 }
