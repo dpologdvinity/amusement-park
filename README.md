@@ -7,7 +7,10 @@ A physics-driven roller coaster simulator. The first ride is a front-seat recrea
 **Superman: Ride of Steel** (Six Flags America, Bowie, MD), with train motion computed by a
 real rigid-body physics core written in C/C++ rather than scripted animation.
 
-> **Status:** physics core in progress. The track representation, the train dynamics (gravity,
+![First-person view from the top of the lift hill: the track drops away ahead, with the speed and g-force HUD and the minimap](docs/images/ride-pov.png)
+
+> **Status:** the browser ride works end to end (see [Web app](#web-app)). The physics core is
+> still being calibrated against the real ride. Details of the core: The track representation, the train dynamics (gravity,
 > friction, drag), the force zones (chain, tire drive, brake, station) and rider g-forces are in
 > place. Track generation has started: the OSM plan fit and the elevation profile are done, and
 > baking the 3D track is next ([plan](docs/plans/2026-12-01-physics-core.md)). See
@@ -82,7 +85,21 @@ cd web
 npm ci
 npm run build:wasm    # web/src/wasm/generated/coaster.{mjs,wasm}
 npm run build:track   # web/public/ride-of-steel.trk and ride-of-steel.expect.json
-npm run dev           # or: npm test, npm run lint, npm run typecheck, npm run build
+npm run dev           # the ride, at the URL Vite prints
 ```
+
+Other scripts: `npm test`, `npm run lint`, `npm run typecheck`, `npm run build`, `npm run e2e`
+(Playwright smoke test) and `npm run screenshot` (regenerates `docs/images/ride-pov.png`).
+
+Controls (also buttons on screen):
+
+| Key | Action |
+|---|---|
+| Space | Dispatch the train (or ride again after the ride completes) |
+| P | Pause / resume |
+| R | Restart in the station |
+| C | Toggle first-person and outside camera (drag to orbit, wheel to zoom) |
+| H | Show / hide the readouts and minimap |
+| F | Toggle the fisheye lens |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [ARCHITECTURE.md](ARCHITECTURE.md).

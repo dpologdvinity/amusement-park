@@ -36,6 +36,33 @@ and builds. The wasm configure builds only `coaster_core` and the ABI (trackgen,
 are skipped when `EMSCRIPTEN` is set), and every wasm compile and link uses `-fwasm-exceptions`.
 To bump Emscripten, change `wasm/EMSDK_VERSION` and rerun the script.
 
+## Web app
+
+The browser app lives in `web/` (Node 24, npm). Set it up in this order:
+
+```sh
+cmake --preset native-release
+cmake --build --preset native-release --target trackbuild calibrate
+cd web
+npm ci
+npm run build:wasm    # needs emsdk (installed on first use, see above)
+npm run build:track   # bakes public/ride-of-steel.trk with the native trackbuild
+npm run dev
+```
+
+Before pushing, run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` in `web/`;
+CI runs the same, then the end-to-end test. `npm run e2e` serves the production build with
+`vite preview` and drives it with Playwright (install the browser once with
+`npx playwright install --with-deps chromium`). Chromium renders WebGL in software
+(SwiftShader), under 1 frame per second at large sizes, so the test uses a 640x360 viewport and
+checks boot, dispatch and the camera key rather than riding the whole circuit. The full ride is
+covered by the Node integration test (`tests/ride.integration.test.ts`).
+
+`npm run screenshot` rebuilds and rewrites `docs/images/ride-pov.png` (1280x720, from the top of
+the lift). It opens the page with `?warp=78`, a screenshot-only option that dispatches the train
+and fast-forwards the simulation 78 s using the sim's own `reset`/`dispatch`/`step`
+(`web/src/warp.ts`); it never alters the physics.
+
 Warnings are errors (`-Wall -Wextra -Wpedantic -Werror -Wconversion -Wshadow`).
 
 After changing the profile, the OSM export, the track builder or the physics, check the

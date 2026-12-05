@@ -14,6 +14,13 @@ data/ride-of-steel/profile.json ─┼─► track builder (C++) ─► baked tr
                                                               renders track, train, camera, HUD
 ```
 
+At run time the browser fetches the baked `.trk` and the `.wasm`. Each animation frame, the
+fixed-step loop (`web/src/sim/loop.ts`) asks the WASM core for the 1 ms steps the elapsed wall
+time covers, reads a snapshot (arc length, speed, g, car poses) after the last two steps and
+interpolates between them. The scene poses the train and the camera from that view, the HUD reads
+the same view, and the composer renders scene, optional fisheye, then sRGB output. Commands from
+keys and buttons only call `reset`/`dispatch` on the sim or toggle view state; physics stays in C++.
+
 ## Components
 
 | Component | Language | Responsibility |
@@ -22,7 +29,8 @@ data/ride-of-steel/profile.json ─┼─► track builder (C++) ─► baked tr
 | `trackgen/` | C++20 library | Build-time track generation on in-memory text: parses the OSM plan and authored profile, fits the plan curve, solves banking, and bakes the `Track`. `build_track_from_text` runs the whole chain. No file I/O: the CLIs read and write the files. Uses the vendored nlohmann/json. |
 | `tools/trackbuild` | C++ CLI (native) | Reads the OSM export and the profile, builds the track with `build_track_from_text`, and publishes the baked `.trk` atomically. The default build runs it to bake `build/<preset>/ride-of-steel.trk`. |
 | `tools/calibrate` | C++ CLI (native) | Reads the same two files, builds the track in-process with `build_track_from_text` (never from a `.trk`, so the track and the train come from one profile), rides it headless from the station, and prints the section 8 scorecard and the marker timeline. Exit 0 pass, 1 a hard check failed, 2 usage/validation/build error. |
-| `web/` | TypeScript, Vite, Three.js | Loads the WASM core and the baked track, steps the sim, and renders. |
+| `wasm/` | C ABI + Emscripten build | `coaster_api.h`: a plain-C ABI over `core/` (one global ride: load a baked track, reset, dispatch, step, snapshot). `scripts/build-wasm.sh` compiles it to `web/src/wasm/generated/coaster.{mjs,wasm}`. |
+| `web/` | TypeScript, Vite, Three.js | Loads the WASM core and the baked track, steps the sim, and renders. `src/sim/` wraps the ABI (`CoasterSim`) and drives the fixed-step loop; `src/scene/` builds the track, supports, train and environment; `src/camera/` has the first-person pose, orbit camera and fisheye pass; `src/ui/` has the ride rules (`controller.ts`), HUD and minimap; `src/app.ts` wires them. `e2e/` is the Playwright smoke test. |
 
 Currently implemented in `core/`: `Vec3`, the sampled closed `Track` (quintic Hermite `eval`, `wrap`),
 feature `Zone`s and `Marker`s, the baked-track binary format (`serialize_baked` / `parse_baked`),

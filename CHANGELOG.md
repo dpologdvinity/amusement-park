@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Web: browser ride of Ride of Steel: the physics core compiled to WebAssembly, the baked track,
+  Three.js scene (track, supports, train, environment), first-person and outside cameras, fisheye
+  lens, HUD (speed, g, minimap) and keyboard controls.
+- Web: Playwright smoke test (`npm run e2e`, run in CI), `npm run screenshot` and the README
+  screenshot; `?warp=<seconds>` page option used only to capture it.
 - Repository scaffolding and design documentation.
 - Core: sampled closed track with quintic Hermite evaluation and the baked-track binary format.
 - Core: 1-DOF Lagrangian train simulator with gravity, rolling friction, aerodynamic drag, and
