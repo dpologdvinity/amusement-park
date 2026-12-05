@@ -16,7 +16,7 @@ export interface CoasterModule {
   _coaster_last_error(): number;
   _coaster_reset(): void;
   _coaster_dispatch(): number;
-  _coaster_step(n: number): void;
+  _coaster_step(n: number): number;
   _coaster_snapshot(): number;
   _coaster_snapshot_len(): number;
   _coaster_track_sample_count(): number;

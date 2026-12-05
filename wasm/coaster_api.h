@@ -6,7 +6,8 @@
  * Rules of the boundary:
  *  - There is one global simulator instance. No C++ exception crosses the boundary; failures
  *    are reported through return codes and `coaster_last_error()`.
- *  - Before a successful `coaster_load`, every call is a safe no-op returning 0 or NULL.
+ *  - Before a successful `coaster_load`, every call is a safe no-op returning 0 or NULL, except
+ *    `coaster_step`, which fails (nonzero) so a caller that steps nothing is told.
  *    A failed `coaster_load` keeps the previously loaded ride, if any.
  *  - Pointers returned by the `coaster_snapshot`, `coaster_track_samples` and `coaster_zones`
  *    calls point into memory owned by the ABI. They stay valid until the next `coaster_load`
@@ -62,10 +63,11 @@ void coaster_reset(void);
 /// Release the train. Returns 1 if dispatched; 0 (ignored) unless the train is at rest in the
 /// station, not yet dispatched since the last reset, and the ride is not complete.
 int coaster_dispatch(void);
-/// Advance @p n >= 0 fixed physics steps (n <= 0 does nothing). A step that fails stops the
-/// run and records `coaster_last_error()`. The call blocks for the whole of @p n (about 3 ms per
-/// 1000 steps natively), so callers must cap it (the web loop runs at most 250 per frame).
-void coaster_step(int n);
+/// Advance @p n >= 0 fixed physics steps (n <= 0 does nothing). Returns 0 on success; nonzero
+/// means failure (a step failed and stopped the run, or no ride is loaded), with the reason in
+/// `coaster_last_error()`. The call blocks for the whole of @p n (about 3 ms per 1000 steps
+/// natively), so callers must cap it (the web loop runs at most 250 per frame).
+int coaster_step(int n);
 /// Refresh and return the snapshot buffer, or NULL before a successful load.
 const double *coaster_snapshot(void);
 /// Number of doubles in the snapshot, or 0 before a successful load.

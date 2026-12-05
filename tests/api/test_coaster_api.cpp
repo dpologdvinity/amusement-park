@@ -122,9 +122,16 @@ TEST_CASE("dispatch while moving is ignored") {
     CHECK(coaster_dispatch() == 0);
 }
 
+TEST_CASE("a step on a loaded ride reports success") {
+    fresh();
+    CHECK(coaster_step(10) == 0);
+    CHECK(snap()[COASTER_SNAP_T] > 0.0);
+    CHECK(coaster_step(0) == 0);
+}
+
 TEST_CASE("a negative step count does nothing") {
     fresh();
-    coaster_step(-5);
+    CHECK(coaster_step(-5) == 0);
     CHECK(snap()[COASTER_SNAP_T] == 0.0);
 }
 

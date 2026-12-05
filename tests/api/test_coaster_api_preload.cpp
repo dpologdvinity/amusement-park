@@ -9,6 +9,8 @@
 #include "coaster_api.h"
 #include "doctest/doctest.h"
 
+#include <string>
+
 TEST_CASE("pre-load calls are safe no-ops") {
     // This executable never loads a ride, so the order of test cases cannot matter.
     CHECK(coaster_snapshot() == nullptr);
@@ -20,7 +22,8 @@ TEST_CASE("pre-load calls are safe no-ops") {
     CHECK(coaster_track_length() == 0.0);
     CHECK(coaster_dispatch() == 0);
     coaster_reset();
-    coaster_step(100);
-    CHECK(coaster_last_error() != nullptr);
+    // Stepping with no ride is a failure the app must see: nonzero status plus a message.
+    CHECK(coaster_step(100) != 0);
+    CHECK(std::string(coaster_last_error()).find("no ride loaded") != std::string::npos);
     CHECK(coaster_heartline_height() == coaster::kHeartlineHeight);
 }

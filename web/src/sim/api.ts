@@ -163,9 +163,15 @@ export class CoasterSim implements RideSim {
     return this.mod._coaster_dispatch() === 1;
   }
 
-  /** Advance @p n fixed 1 ms physics steps. Callers cap @p n (the web loop uses 250 per frame). */
+  /**
+   * Advance @p n fixed 1 ms physics steps. Callers cap @p n (the web loop uses 250 per frame).
+   * @throws Error with the core's message (`coaster_last_error`) if a step fails, so the ride
+   *         cannot freeze silently.
+   */
   step(n: number): void {
-    this.mod._coaster_step(n);
+    if (this.mod._coaster_step(n) !== 0) {
+      throw new Error(this.mod.UTF8ToString(this.mod._coaster_last_error()));
+    }
   }
 
   /** The current train state. */

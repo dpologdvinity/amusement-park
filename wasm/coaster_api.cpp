@@ -222,15 +222,18 @@ int coaster_dispatch(void) {
         0);
 }
 
-void coaster_step(int n) {
-    guard(
+int coaster_step(int n) {
+    return guard(
         [n] {
-            if (globals().ride && n > 0) {
+            if (!globals().ride) {
+                throw std::runtime_error("coaster_step: no ride loaded");
+            }
+            if (n > 0) {
                 globals().ride->sim->step_n(n);
             }
             return 0;
         },
-        0);
+        1);
 }
 
 const double *coaster_snapshot(void) {
