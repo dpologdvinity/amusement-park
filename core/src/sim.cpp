@@ -36,6 +36,9 @@ namespace {
 /// Slack (m) on the lap check of `stopped_in_station`, for rounding in the unwrapped position.
 constexpr double kReentryTolerance = 1e-6;
 
+/// Rate (1/s) at which the station tire speed setpoint tapers with distance to the boarding spot.
+constexpr double kStationApproachRate = 1.0;
+
 /// sign(x) with sign(0) = 0, so a train at rest feels no friction or drag.
 double sign0(double val) {
     if (val > 0.0) {
@@ -137,7 +140,8 @@ double Simulator::travelled(const Phase &phase) const {
 void Simulator::mark_dispatch_point() {
     const double length = track_->length();
     dispatch_arc_ = (static_cast<double>(state_.lap) * length) + state_.s;
-    station_pass_.assign(zones_.size(), StationPass{.exit = 0.0, .reentry = 0.0});
+    station_pass_.assign(zones_.size(), StationPass{.exit = 0.0, .reentry = 0.0, .boarding = 0.0});
+    const double car_span = static_cast<double>(params_.cars - 1) * params_.car_pitch;
     for (std::size_t idx = 0; idx < zones_.size(); ++idx) {
         const Zone &zone = zones_[idx];
         if (zone.kind != ZoneKind::Station) {
@@ -151,9 +155,13 @@ void Simulator::mark_dispatch_point() {
         // back to the zone's start when it is inside the zone, or a lap plus the distance
         // forward to the zone's start when it is outside.
         const double back = track_->wrap(state_.s - zone.s_begin);
-        station_pass_[idx].reentry = in_zone(zone, state_.s)
-                                         ? length - back
-                                         : length + track_->wrap(zone.s_begin - state_.s);
+        const bool starts_inside = in_zone(zone, state_.s);
+        station_pass_[idx].reentry =
+            starts_inside ? length - back : length + track_->wrap(zone.s_begin - state_.s);
+        // Return to the dispatch position when it puts the whole train on the platform.
+        // Otherwise use the station entrance as the holding point.
+        station_pass_[idx].boarding =
+            starts_inside && back >= car_span ? length : station_pass_[idx].reentry;
     }
 }
 
@@ -207,11 +215,19 @@ double Simulator::zone_force(const Phase &phase) const {
         case ZoneKind::Chain:
             lower = 0.0; // Pushes only, which also stops rollback.
             break;
-        case ZoneKind::Station:
-            if (!dispatched_ || dist >= station_pass_[idx].exit) {
-                target = 0.0; // Held until dispatched, and holds the train on returning.
+        case ZoneKind::Station: {
+            const StationPass &pass = station_pass_[idx];
+            if (!dispatched_) {
+                target = 0.0;
+            } else if (dist >= pass.exit) {
+                target = 0.0;
+                if (dist >= pass.reentry - kReentryTolerance) {
+                    const double remaining = pass.boarding - dist;
+                    target = std::clamp(kStationApproachRate * remaining, 0.0, zone.target_speed);
+                }
             }
             break;
+        }
         case ZoneKind::TireDrive:
         case ZoneKind::Brake: // Handled above.
             break;

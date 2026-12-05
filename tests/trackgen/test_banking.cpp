@@ -633,10 +633,12 @@ TEST_CASE("trackgen banking: a hill the train can't clear is reported as a STALL
 TEST_CASE("trackgen banking: samples the lead car never reaches are flagged, not zero-speed data") {
     // A station at sh [0, 40) on the flat circle, a tire drive at 10 m/s from 40 m to 30 m
     // before the loop closes (so no car is driven while the train stops), and free rolling in
-    // between. Dispatched from the station midpoint (20 m), the train laps, re-enters the station
-    // and is braked to rest about 5 m in (v/gain = 10/2 m), short of the midpoint.
+    // between. The last car is short of the platform at dispatch, so the tires hold the
+    // returning train at the station entrance. The lead car stops about 5 m in (10/2 m),
+    // short of its 20 m starting position.
     const double plan_len = circle_plan().length();
     Profile prof = circle_profile();
+    prof.train.car_pitch = 3.25;
     prof.zones = {{.kind = ZoneKind::Station,
                    .sh_begin = 0.0,
                    .sh_end = 40.0,

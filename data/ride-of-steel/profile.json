@@ -65,19 +65,19 @@
     [1254, 3.3406, -0.3179, 0.0227],
     [1266, 1.1606, -0.0454, 0.0227],
     [1270, 1.1, 0, 0],
-    [1383.9, 1.1, 0, 0],
-    [1386.9, 1.2145, 0.1145, 0.0763],
-    [1389.33, 1.7181, 0.3, 0.0763],
-    [1391.76, 2.6724, 0.4855, 0.0763],
-    [1394.76, 4.3579, 0.6, 0],
-    [1479, 54.9, 0.6, 0]
+    [1404.34, 1.1, 0, 0],
+    [1407.34, 1.2145, 0.1145, 0.0763],
+    [1409.77, 1.7181, 0.3, 0.0763],
+    [1412.2, 2.6724, 0.4855, 0.0763],
+    [1415.2, 4.3579, 0.6, 0],
+    [1499.44, 54.9, 0.6, 0]
   ],
   "zones": [
-    {"kind": "Brake", "sh_begin": 1244.0, "sh_end": 1262, "target_speed": 4.0, "gain": 3, "max_force": 60000.0},
-    {"kind": "Brake", "sh_begin": 1263, "sh_end": 1280, "target_speed": 1.5, "gain": 3, "max_force": 60000.0},
-    {"kind": "Station", "sh_begin": 1281.5, "sh_end": 1319.6, "target_speed": 1.5, "gain": 2, "max_force": 20000},
-    {"kind": "TireDrive", "sh_begin": 1319.6, "sh_end": 1383.9, "target_speed": 3.3, "gain": 3, "max_force": 20000},
-    {"kind": "Chain", "sh_begin": 1383.9, "sh_end": 1504.0, "target_speed": 3.4, "gain": 20, "max_force": 120000}
+    {"kind": "Brake", "sh_begin": 1244.0, "sh_end": 1262, "target_speed": 4.0, "gain": 3, "max_force": 82000.0},
+    {"kind": "Brake", "sh_begin": 1263, "sh_end": 1280, "target_speed": 1.5, "gain": 3, "max_force": 72000.0},
+    {"kind": "Station", "sh_begin": 1281.5, "sh_end": 1317.5, "target_speed": 1.5, "gain": 2, "max_force": 9000},
+    {"kind": "TireDrive", "sh_begin": 1317.5, "sh_end": 1404.34, "target_speed": 3.3, "gain": 3, "max_force": 20000},
+    {"kind": "Chain", "sh_begin": 1404.34, "sh_end": 1524.44, "target_speed": 3.4, "gain": 20, "max_force": 120000}
   ],
   "markers": [
     {"name": "lift_crest", "sh": 0, "t_crest": 0},
@@ -92,8 +92,16 @@
     {"name": "hill5_crest", "sh": 1224.2, "t_crest": 65.5},
     {"name": "brakes_begin", "sh": 1244.0, "t_crest": 66.5}
   ],
-  "bank_overrides": [],
-  "plan_overrides": [],
+  "bank_overrides": [
+    {"sh_begin": 1243.5, "sh_end": 1319.5, "sh_bank_deg": [
+      [1243.5, 9.67], [1246, 9.65224], [1250, 9.64726], [1254, 9.6364],
+      [1258, 9.59733], [1262, 9.53127], [1266, 9.45175], [1270, 9.37275],
+      [1294, 8.90664], [1319.5, 8.4114]
+    ]}
+  ],
+  "plan_overrides": [
+    {"osm_s_begin": 1110, "osm_s_end": 1400, "offset_m_left": 9}
+  ],
   "train": {
     "cars": 8,
     "riders_per_car": 4,

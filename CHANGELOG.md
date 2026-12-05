@@ -55,6 +55,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Docs: `docs/research/calibration-report.md` with the calibration scorecard, marker timeline,
   final parameters and the targets the physics can't meet.
 
+### Fixed
+
+- Ride of Steel: leveled the rails across the final brake run and station, and moved the tight
+  turn past the platform. The brakes slow the train before the station tires bring all eight
+  cars to rest on the platform.
+
 ### Changed
 
 - Data: the Ride of Steel elevation profile is reshaped to meet the physics invariants: a

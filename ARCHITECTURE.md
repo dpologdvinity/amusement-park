@@ -36,7 +36,9 @@ Currently implemented in `core/`: `Vec3`, the sampled closed `Track` (quintic He
 feature `Zone`s and `Marker`s, the baked-track binary format (`serialize_baked` / `parse_baked`),
 and the 1-DOF Lagrangian train (`TrainParams`, `Simulator`: gravity, rolling friction, drag, force zones, dispatch and
 station stop, RK4 at 1 kHz, laps), rider g-forces (`RiderG`, `rider_g`, `Simulator::rider_g`),
-plus the test/CI skeleton.
+plus the test/CI skeleton. On return, the station tires drive the train toward its dispatch
+position when all cars fit at that position. Their target speed tapers with the remaining
+distance. The train's approach and stop still come from the force-limited dynamics.
 
 Currently implemented in `trackgen/`: `load_osm_plan` (GeoJSON loop, equirectangular projection
 about the lift crest); `apply_plan_overrides`, which moves OSM points by the profile's

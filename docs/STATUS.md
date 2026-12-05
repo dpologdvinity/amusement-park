@@ -4,7 +4,7 @@ The hand-off note for any agent (Claude Code, Codex) or contributor picking up t
 where things stand, which decisions were made and why, and what comes next. Update it when a plan
 finishes or a big decision is made.
 
-_Last updated: 2026-12-05 (Plan B merged as d5245ed, PR #36)._
+_Last updated: 2026-12-05 (issue #37 station and brake run)._
 
 ## Where things stand
 
@@ -25,8 +25,8 @@ in C++ (`core/`); the web app only renders snapshots and never integrates motion
 
 ## Open work
 
-- **#37** — fix: flat station platform and Plan B polish follow-ups. Covers about 1° of station roll
-  from the bank data, per-frame allocations, three.js vendor chunk splitting, and stale doc nits.
+- **#37** — the station and brake run pass the new geometry and braking regression checks.
+  Remaining work is per-frame allocations, the Three.js vendor chunk, and the minor follow-ups.
 - **#25** — refactor: Plan A follow-ups deferred from the final review.
 - **Owner only:** ride it next to the POV video (spec criterion C11); optionally a GitHub Pages
   deploy. These are logged in `docs/agents/STEPS-FOR-OWNER.md`, a local, git-excluded file.
@@ -72,11 +72,22 @@ Decisions made while executing Plan B and its review. Format: decision — why �
     RGBA16F supports (`web/src/renderTarget.ts`) — this path is unit-tested only, not in a real
     browser.
 
+14. **Widen the station hairpin with a 9 m plan override and level the rails through the brake
+    approach and station** — the fit can preserve the minimum turn radius without starting the
+    hairpin inside the platform or exceed the roll-rate limit — the new layout differs from
+    the map by as much as about 9.7 m along the approach.
+15. **Use 82 kN and 72 kN brake caps with a 9 kN station cap** — the loaded train slows before
+    reaching the platform, and peak deceleration stays near 0.8 g — adjust after the owner
+    compares the stop with the POV if the timing feels off.
+16. **Drive the train to its boarding position before holding it** — stopping at the station
+    entrance leaves trailing cars off the platform — pulling in takes longer and adds about
+    9 s between brake entry and the confirmed stop.
+
 Plan A's decisions are recorded in its plan, the calibration report and the CHANGELOG.
 
 ## Next steps
 
-1. The owner rides it next to the video and files any differences as issues.
-2. Fix #37, then #25.
+1. Finish #37 in order, web performance then the minor follow-ups, followed by #25.
+2. The owner rides it next to the video and files any differences as issues (C11).
 3. Plan C (surroundings): brainstorm, then write a spec in `docs/specs/` and a plan in
    `docs/plans/`, then file issues labelled like Plans A and B.

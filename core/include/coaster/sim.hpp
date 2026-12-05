@@ -78,8 +78,9 @@ class Simulator {
     /// @throws std::invalid_argument if @p speed isn't finite (the state is left unchanged).
     void set_velocity(double speed);
     /// Release the train from the station: the Station zone drives it out on its first pass and
-    /// holds it on the return. Records the dispatch point, from which the ride is measured
-    /// (`stopped_in_station`); a repeated call changes nothing.
+    /// targets the dispatch position on return when the train fits on the platform. Records the
+    /// dispatch point, from which the ride is measured (`stopped_in_station`); a repeated call
+    /// changes nothing.
     void dispatch();
     [[nodiscard]] bool dispatched() const { return dispatched_; }
     /// True once the train has come back to a Station zone it left on the first pass (the lead
@@ -155,8 +156,9 @@ class Simulator {
     [[nodiscard]] double zone_force(const Phase &phase) const;
     /// Where a Station zone sits on the ride, as distances travelled from the dispatch point.
     struct StationPass {
-        double exit;    ///< Travelled distance at which the first pass leaves the zone (m).
-        double reentry; ///< Travelled distance at which the train re-enters it after a lap (m).
+        double exit;     ///< Travelled distance at which the first pass leaves the zone (m).
+        double reentry;  ///< Travelled distance at which the train re-enters it after a lap (m).
+        double boarding; ///< Travelled distance of the station tires' return target (m).
     };
     /// Make the lead car's current unwrapped position the dispatch point and recompute
     /// `station_pass_` for it.
