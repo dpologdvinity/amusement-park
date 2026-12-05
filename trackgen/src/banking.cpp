@@ -21,8 +21,8 @@
  * drifts from upright through a climbing or descending helix (by up to 26° on Ride of Steel), so
  * in a steeply banked helix `f·u0` can fall below the threshold, or go negative, while the rider
  * is pressed firmly into the seat; that would discard the very samples that most need banking.
- * Samples the lead car never reached (on Ride of Steel, the station metres between where the
- * returning train stops and the dispatch point) have no measurement and are undefined too.
+ * Samples the lead car never reached (such as the station metres between an early stop and the
+ * dispatch point) have no measurement and are undefined too.
  * Undefined samples are never given the `atan2` value; they are filled by linear interpolation
  * between the nearest defined samples on either side (cyclically), so the bank holds its
  * neighbours' value through the crest. The bank itself is still measured from `u0`.

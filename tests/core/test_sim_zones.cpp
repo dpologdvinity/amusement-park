@@ -274,7 +274,7 @@ TEST_CASE("sim_zones: dispatched train completes a lap and stops in the station"
     REQUIRE(stopped);
     CHECK(sim.state().lap == 1);
     CHECK(std::abs(sim.state().v) < 0.01);
-    CHECK(sim.state().s < 30.0);
+    CHECK(sim.state().s == doctest::Approx(20.0).epsilon(0.01));
     CHECK(sim.state().t < 300.0);
 }
 
