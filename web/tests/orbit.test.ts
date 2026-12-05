@@ -50,6 +50,21 @@ describe('OrbitFollow', () => {
     orbit.dispose();
   });
 
+  it('reset forgets the old target so the next update re-places the camera', () => {
+    const camera = new THREE.PerspectiveCamera();
+    const orbit = new OrbitFollow(camera, fakeDom());
+    orbit.update(new THREE.Vector3(0, 10, 0));
+    const first = camera.position.clone().sub(new THREE.Vector3(0, 10, 0));
+    // The user drags the camera far away, then the target teleports (restart).
+    camera.position.set(500, 200, 500);
+    orbit.reset();
+    const target = new THREE.Vector3(-40, 3, 90);
+    orbit.update(target);
+    const offset = camera.position.clone().sub(target);
+    expect(offset.distanceTo(first)).toBeLessThan(1e-6);
+    orbit.dispose();
+  });
+
   it('dispose removes every kind of listener it added', () => {
     const dom = fakeDom();
     const added = new Set<string>();

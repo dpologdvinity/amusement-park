@@ -44,6 +44,15 @@ export class OrbitFollow {
     this.controls.update();
   }
 
+  /**
+   * Forget the previous target. The next `update` re-places the camera at the initial offset from
+   * the new target, so a stale target (from before a camera switch or a restart) cannot make the
+   * view jump.
+   */
+  reset(): void {
+    this.placed = false;
+  }
+
   /** Remove the controls' DOM listeners. */
   dispose(): void {
     this.controls.dispose();

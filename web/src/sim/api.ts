@@ -88,8 +88,21 @@ function unpackZones(packed: Float64Array): ZoneRange[] {
   return zones;
 }
 
+/**
+ * What the ride rules need from the simulator (R-M8); `CoasterSim` implements it and tests use a
+ * fake.
+ */
+export interface RideSim {
+  /** Put the train back in the station, undispatched. */
+  reset(): void;
+  /** Release the train. @returns false if ignored. */
+  dispatch(): boolean;
+  /** The current train state. */
+  snapshot(): SimSnapshot;
+}
+
 /** One loaded ride: a WASM module instance holding the global simulator for a baked track. */
-export class CoasterSim {
+export class CoasterSim implements RideSim {
   /** Track heartline samples (copied once at load). */
   readonly trackSamples: TrackSamples;
   /** Force zones along the track. */
