@@ -6,17 +6,32 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildSupportGroup, planSupports } from '../src/scene/supports';
-import { helixTrack, lineTrack } from './helpers/syntheticTrack';
+import type { TrackStyleRange } from '../src/scene/trackMesh';
+import { helixTrack, lineTrack, type SyntheticTrack } from './helpers/syntheticTrack';
 
 const HEARTLINE = 1.1;
 const GROUND = -0.3;
 /** Rail plane to spine bottom: 0.85 m to the spine centre plus its 0.20 m radius. */
 const SPINE_DROP = 1.05;
+/** Rail plane to tie level, where a column under ladder-style track ends (no spine there). */
+const TIE_DROP = 0.15;
+/** Binding clearance ruling T5-clear: base at least this far above a lower heartline. */
+const LOWER_CLEARANCE = 1.2;
+
+/** Plan supports for a synthetic track; all `main` style unless `styles` says otherwise. */
+function plan(track: SyntheticTrack, styles?: TrackStyleRange[]): ReturnType<typeof planSupports> {
+  return planSupports(
+    track.samples,
+    HEARTLINE,
+    GROUND,
+    track.trackLength,
+    styles ?? [{ sBegin: 0, sEnd: track.trackLength, style: 'main' }],
+  );
+}
 
 describe('planSupports', () => {
   it('puts lattice columns every 10 m under a straight track at 30 m', () => {
-    const { samples } = lineTrack(200, 30, 0.25);
-    const specs = planSupports(samples, HEARTLINE, GROUND);
+    const specs = plan(lineTrack(200, 30, 0.25));
     expect(specs.length).toBeGreaterThanOrEqual(20);
     expect(specs.every((spec) => spec.kind === 'lattice')).toBe(true);
     expect(specs.every((spec) => !spec.pier)).toBe(true);
@@ -32,23 +47,50 @@ describe('planSupports', () => {
   });
 
   it('gives no columns for a track at 1.2 m', () => {
-    const { samples } = lineTrack(100, 1.2, 0.25);
-    expect(planSupports(samples, HEARTLINE, GROUND)).toEqual([]);
+    expect(plan(lineTrack(100, 1.2, 0.25))).toEqual([]);
+  });
+
+  it('ends columns under ladder-style track at tie level, with no spine to hang from', () => {
+    const track = lineTrack(200, 30, 0.25);
+    const specs = plan(track, [{ sBegin: 0, sEnd: track.trackLength, style: 'ladder' }]);
+    expect(specs.length).toBeGreaterThanOrEqual(20);
+    for (const spec of specs) {
+      expect(spec.top[2]).toBeCloseTo(30 - HEARTLINE - TIE_DROP, 9);
+    }
+  });
+
+  it('mixes spine-bottom and tie-level tops by the style at each support', () => {
+    const track = lineTrack(200, 30, 0.25);
+    const specs = plan(track, [
+      { sBegin: 0, sEnd: 100, style: 'main' },
+      { sBegin: 100, sEnd: track.trackLength, style: 'ladder' },
+    ]);
+    const spineTops = specs.filter((spec) => spec.top[0] < 100);
+    const tieTops = specs.filter((spec) => spec.top[0] >= 100);
+    expect(spineTops.length).toBeGreaterThan(5);
+    expect(tieTops.length).toBeGreaterThan(5);
+    expect(
+      spineTops.every((spec) => Math.abs(spec.top[2] - (30 - HEARTLINE - SPINE_DROP)) < 1e-9),
+    ).toBe(true);
+    expect(
+      tieTops.every((spec) => Math.abs(spec.top[2] - (30 - HEARTLINE - TIE_DROP)) < 1e-9),
+    ).toBe(true);
   });
 
   it('uses plain columns between 8 and 25 m and piers below 8 m', () => {
-    const mid = planSupports(lineTrack(100, 15, 0.25).samples, HEARTLINE, GROUND);
+    const mid = plan(lineTrack(100, 15, 0.25));
     expect(mid.length).toBeGreaterThan(0);
     expect(mid.every((spec) => spec.kind === 'column' && !spec.pier)).toBe(true);
-    const low = planSupports(lineTrack(100, 6, 0.25).samples, HEARTLINE, GROUND);
+    const low = plan(lineTrack(100, 6, 0.25));
     expect(low.length).toBeGreaterThan(0);
     expect(low.every((spec) => spec.pier)).toBe(true);
   });
 
   it('stops columns above the lower turn of a helix (Review Focus 5)', () => {
     // Two turns, 10 m apart vertically, crossing over each other in plan view.
-    const { samples, trackLength } = helixTrack(20, 2, 10, 20, 0.25);
-    const specs = planSupports(samples, HEARTLINE, GROUND);
+    const track = helixTrack(20, 2, 10, 20, 0.25);
+    const { samples, trackLength } = track;
+    const specs = plan(track);
     expect(specs.length).toBeGreaterThan(10);
 
     const n = samples.s.length;
@@ -63,8 +105,8 @@ describe('planSupports', () => {
         if (Math.hypot(dx, dy) >= 1.5 || z >= spec.top[2]) continue;
         const ds = Math.abs((samples.s[j] ?? 0) - ownS);
         if (Math.min(ds, trackLength - ds) <= 8) continue; // the column's own track
-        const railZ = z - HEARTLINE;
-        expect(spec.base[2]).toBeGreaterThanOrEqual(railZ + 0.5);
+        // T5-clear: clear the lower train's envelope, not just its rail.
+        expect(spec.base[2]).toBeGreaterThanOrEqual(z + LOWER_CLEARANCE);
         constrained++;
       }
     }
@@ -97,8 +139,7 @@ function supportedS(
 
 describe('buildSupportGroup', () => {
   it('builds instanced meshes with finite geometry', () => {
-    const { samples } = lineTrack(200, 30, 0.25);
-    const group = buildSupportGroup(planSupports(samples, HEARTLINE, GROUND));
+    const group = buildSupportGroup(plan(lineTrack(200, 30, 0.25)));
     let instances = 0;
     group.traverse((object) => {
       if (object instanceof THREE.InstancedMesh) {

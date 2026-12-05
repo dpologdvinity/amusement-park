@@ -5,8 +5,10 @@
  *
  * A column hangs from the spine bottom of every sample at a multiple of 10 m of s and runs
  * straight down. Where another stretch of track passes below it (the helix self-crossings and the
- * lift), the column is shortened so that it stops 0.5 m above that track, or dropped if what is
- * left is under 1 m, rather than being drawn through the rails and the riders.
+ * lift), the column is shortened so that its base stops 1.2 m above that track's heartline (clear
+ * of the lower train's envelope), or dropped if what is left is under 1 m, rather than being drawn
+ * through the rails and the riders. Under ladder-style track (lift, station) there is no spine, so
+ * the column reaches up to tie level, 0.15 m below the rail plane.
  */
 import * as THREE from 'three';
 import type { TrackSamples } from '../sim/api';
@@ -14,7 +16,7 @@ import type { Vec3 } from '../sim/snapshot';
 import { toThree } from './coords';
 import { PALETTE } from './palette';
 import { segmentMatrix, unitCylinder } from './segment';
-import { SPINE_OFFSET, SPINE_RADIUS, railFrame } from './trackMesh';
+import { SPINE_OFFSET, SPINE_RADIUS, railFrame, styleAt, type TrackStyleRange } from './trackMesh';
 
 /** A column from `top` (the spine bottom) straight down to `base`, in sim coordinates. */
 export interface SupportSpec {
@@ -30,8 +32,10 @@ export interface SupportSpec {
 export const SUPPORT_PITCH = 10;
 /** The spine bottom must be more than this above the ground for a column to exist (m). */
 const MIN_CLEARANCE = 1.5;
-/** A column ends this far above lower track (m). */
-const TRACK_CLEARANCE = 0.5;
+/** Rail plane to tie level: where a column ends under ladder-style track, which has no spine (m). */
+const TIE_DROP = 0.15;
+/** A column's base stays this far above the heartline of lower track (m); clears the train. */
+const TRACK_CLEARANCE = 1.2;
 /** Lower track within this plan distance of a column counts as "below" it (m). */
 const NEAR_RADIUS = 1.5;
 /** Track that is closer than this in s is the column's own track, not a crossing (m). */
@@ -79,23 +83,25 @@ function buildGrid(samples: TrackSamples): Map<string, number[]> {
 /**
  * Where to put support columns.
  *
- * @param samples   baked heartline samples (sim coordinates)
- * @param heartline rider heartline height above the rail plane (m)
- * @param groundZ   sim height of the ground (m)
+ * @param samples     baked heartline samples (sim coordinates)
+ * @param heartline   rider heartline height above the rail plane (m)
+ * @param groundZ     sim height of the ground (m)
+ * @param trackLength length of one lap (m); the samples wrap back onto sample 0 over the seam
+ * @param styles      style ranges covering the lap (`styleRanges`); a `ladder` support has no
+ *                    spine, so its column reaches tie level instead of the spine bottom
  * @returns one spec per support, in track order
  */
 export function planSupports(
   samples: TrackSamples,
   heartline: number,
   groundZ: number,
+  trackLength: number,
+  styles: TrackStyleRange[],
 ): SupportSpec[] {
   const n = samples.s.length;
   if (n < 2) {
     return [];
   }
-  const lastS = samples.s[n - 1] ?? 0;
-  // Samples cover one lap without repeating sample 0, so the lap is one spacing longer.
-  const trackLength = lastS + (lastS - (samples.s[n - 2] ?? 0));
   const grid = buildGrid(samples);
   const specs: SupportSpec[] = [];
 
@@ -106,7 +112,8 @@ export function planSupports(
       continue; // not the first sample of this 10 m bin
     }
     const frame = railFrame(samples, i, heartline);
-    const drop = SPINE_OFFSET + SPINE_RADIUS;
+    const drop =
+      styleAt(styles, s, trackLength) === 'ladder' ? TIE_DROP : SPINE_OFFSET + SPINE_RADIUS;
     const top: Vec3 = [
       frame.center[0] - drop * frame.up[0],
       frame.center[1] - drop * frame.up[1],
@@ -197,7 +204,7 @@ function instanced(name: string, hex: number, matrices: THREE.Matrix4[]): THREE.
     new THREE.MeshStandardMaterial({
       color: new THREE.Color().setHex(hex),
       roughness: 0.6,
-      metalness: 0.3,
+      metalness: 0.1,
     }),
     matrices.length,
   );

@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { GROUND_Z } from '../src/scene/environment';
 import { buildSupportGroup, planSupports } from '../src/scene/supports';
-import { buildTrackGroup } from '../src/scene/trackMesh';
+import { buildTrackGroup, styleRanges } from '../src/scene/trackMesh';
 import { CoasterSim } from '../src/sim/api';
 
 const MAX_VERTICES = 3_000_000;
@@ -58,7 +58,13 @@ describe('scene on the real track', () => {
       sim.trackLength,
     );
     const trackMs = performance.now() - started;
-    const specs = planSupports(sim.trackSamples, sim.heartlineHeight, GROUND_Z);
+    const specs = planSupports(
+      sim.trackSamples,
+      sim.heartlineHeight,
+      GROUND_Z,
+      sim.trackLength,
+      styleRanges(sim.zones, sim.trackLength),
+    );
     const supports = buildSupportGroup(specs);
     const totalMs = performance.now() - started;
 

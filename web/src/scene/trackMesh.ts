@@ -202,7 +202,11 @@ export function styleRanges(zones: ZoneRange[], trackLength: number): TrackStyle
 }
 
 /** The style at arc length `s` (wrapped). */
-function styleAt(ranges: TrackStyleRange[], s: number, trackLength: number): 'main' | 'ladder' {
+export function styleAt(
+  ranges: TrackStyleRange[],
+  s: number,
+  trackLength: number,
+): 'main' | 'ladder' {
   const wrapped = ((s % trackLength) + trackLength) % trackLength;
   return ranges.find((r) => wrapped >= r.sBegin && wrapped < r.sEnd)?.style ?? 'main';
 }
@@ -302,7 +306,7 @@ function material(hex: number, side: THREE.Side = THREE.FrontSide): THREE.MeshSt
   return new THREE.MeshStandardMaterial({
     color: new THREE.Color().setHex(hex),
     roughness: 0.55,
-    metalness: 0.2,
+    metalness: 0.05,
     side,
   });
 }
@@ -343,7 +347,10 @@ function buildRails(
         tube.dispose();
       });
       if (merged !== null) {
-        group.add(namedMesh('rail-chunk', merged, mats[range.style]));
+        const mesh = namedMesh('rail-chunk', merged, mats[range.style]);
+        // Sample-index span (hi may be n = sample 0 over the seam), for tests and debugging.
+        mesh.userData = { lo: chunk.lo, hi: chunk.hi };
+        group.add(mesh);
       }
     }
   }

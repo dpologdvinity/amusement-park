@@ -17,6 +17,15 @@ const SKY_RADIUS = 4000;
 const SKY_WIDTH_SEGMENTS = 32;
 const SKY_HEIGHT_SEGMENTS = 16;
 
+/**
+ * Light intensities. Three.js uses physical light units, so a diffuse surface returns
+ * `albedo * intensity * cos / pi`: an up-facing surface gets about
+ * `(0.7 * hemisphere + 0.74 * sun) / pi` of its albedo, which these values keep near 1.2, so dark
+ * colours such as the maroon lift track stay readable without clipping the ground.
+ */
+const HEMISPHERE_INTENSITY = 2.4;
+const SUN_INTENSITY = 3;
+
 /** The ground: a flat plane at sim z = -0.3. */
 function buildGround(): THREE.Mesh {
   const geometry = new THREE.PlaneGeometry(2 * GROUND_HALF_SIZE, 2 * GROUND_HALF_SIZE);
@@ -67,10 +76,10 @@ function buildLights(): THREE.Group {
     new THREE.HemisphereLight(
       new THREE.Color().setHex(PALETTE.skyTop),
       new THREE.Color().setHex(PALETTE.ground),
-      1.4,
+      HEMISPHERE_INTENSITY,
     ),
   );
-  const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
+  const sun = new THREE.DirectionalLight(0xfff4e0, SUN_INTENSITY);
   sun.position.set(300, 400, -200);
   lights.add(sun);
   return lights;

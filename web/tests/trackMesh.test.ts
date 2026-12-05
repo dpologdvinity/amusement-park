@@ -5,12 +5,18 @@
  */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { toThree } from '../src/scene/coords';
 import { PALETTE } from '../src/scene/palette';
 import { buildTrackGroup, railFrame, styleRanges } from '../src/scene/trackMesh';
 import type { ZoneRange } from '../src/sim/api';
 import { circleTrack } from './helpers/syntheticTrack';
 
 const HEARTLINE = 1.1;
+
+/** Inverse of the sim -> Three mapping, for reading vertices back in sim coordinates. */
+function fromThree(v: THREE.Vector3): [number, number, number] {
+  return [v.x, -v.z, v.y];
+}
 
 describe('railFrame', () => {
   const { samples } = circleTrack(50, 400, 5);
@@ -100,9 +106,60 @@ describe('buildTrackGroup', () => {
     expect(meshes).toBeGreaterThan(3);
   });
 
-  it('chunks rails so no tube has more than 200 samples', () => {
-    const rails = group.getObjectByName('rails');
-    expect(rails?.children.length).toBeGreaterThan(1);
+  it('chunks rails: <= 200 samples each, shared end samples, closed over the seam', () => {
+    const chunks = (group.getObjectByName('rails')?.children ?? []).filter(
+      (child): child is THREE.Mesh => child instanceof THREE.Mesh,
+    );
+    expect(chunks.length).toBeGreaterThan(5);
+    const spans = chunks.map((chunk) => chunk.userData as { lo: number; hi: number });
+    for (const span of spans) {
+      expect(span.hi - span.lo + 1).toBeLessThanOrEqual(200);
+      expect(span.hi).toBeGreaterThan(span.lo);
+    }
+    // Consecutive chunks meet at one shared sample; the lap starts at 0 and ends at n (= sample 0).
+    expect(spans[0]?.lo).toBe(0);
+    expect(spans.at(-1)?.hi).toBe(samples.s.length);
+    for (let k = 1; k < spans.length; k++) {
+      expect(spans[k]?.lo).toBe(spans[k - 1]?.hi);
+    }
+
+    // Geometrically: each chunk's first and last tube ring is centred on the left rail point of
+    // the sample it claims, so the last chunk's end meets the first chunk's start. Vertices are
+    // float32, hence 1e-5 (float32 spacing at 50 m is 4e-6).
+    const leftRailPoint = (index: number): THREE.Vector3 => {
+      const frame = railFrame(samples, index, HEARTLINE);
+      return toThree(
+        frame.center[0] + 0.55 * frame.left[0],
+        frame.center[1] + 0.55 * frame.left[1],
+        frame.center[2] + 0.55 * frame.left[2],
+      );
+    };
+    const ringCentre = (mesh: THREE.Mesh, ring: 'first' | 'last'): THREE.Vector3 => {
+      // Merged geometry: the left tube comes first, (segments + 1) rings of 9 vertices.
+      const position = mesh.geometry.getAttribute('position');
+      const span = mesh.userData as { lo: number; hi: number };
+      const rings = span.hi - span.lo + 1;
+      const first = ring === 'first' ? 0 : (rings - 1) * 9;
+      const centre = new THREE.Vector3();
+      for (let v = 0; v < 8; v++) {
+        // 8 distinct vertices of the ring (the 9th repeats the first for the uv seam).
+        centre.add(new THREE.Vector3().fromBufferAttribute(position, first + v));
+      }
+      return centre.multiplyScalar(1 / 8);
+    };
+    const firstChunk = chunks[0];
+    const lastChunk = chunks.at(-1);
+    if (firstChunk === undefined || lastChunk === undefined) throw new Error('no rail chunks');
+    const start = ringCentre(firstChunk, 'first');
+    const end = ringCentre(lastChunk, 'last');
+    expect(end.distanceTo(start)).toBeLessThan(1e-5);
+    expect(start.distanceTo(leftRailPoint(0))).toBeLessThan(1e-5);
+    for (let k = 1; k < chunks.length; k++) {
+      const previous = chunks[k - 1];
+      const next = chunks[k];
+      if (previous === undefined || next === undefined) throw new Error('no rail chunks');
+      expect(ringCentre(previous, 'last').distanceTo(ringCentre(next, 'first'))).toBeLessThan(1e-5);
+    }
   });
 
   it('draws ladder track in the lift colour and main track in the rail colour', () => {
@@ -130,5 +187,24 @@ describe('buildTrackGroup', () => {
     expect(catwalk?.children.length).toBeGreaterThan(0);
     const none = buildTrackGroup(samples, [], HEARTLINE, trackLength);
     expect(none.getObjectByName('catwalk')?.children.length).toBe(0);
+  });
+
+  it('puts the catwalk grate on the rider right, the -left side of the rail plane', () => {
+    // CCW circle of radius 50: left points at the centre, so the right is outward. The grate
+    // spans 1.3..1.9 m right of the rail-plane centre, which is at radius 50.
+    const grates = (group.getObjectByName('catwalk')?.children ?? []).filter(
+      (child): child is THREE.Mesh => child instanceof THREE.Mesh && child.name === 'grate-chunk',
+    );
+    expect(grates.length).toBeGreaterThan(0);
+    for (const grate of grates) {
+      const position = grate.geometry.getAttribute('position');
+      for (let v = 0; v < position.count; v++) {
+        const sim = fromThree(new THREE.Vector3().fromBufferAttribute(position, v));
+        const radius = Math.hypot(sim[0], sim[1]);
+        expect(radius).toBeGreaterThan(50 + 1.2);
+        expect(radius).toBeLessThan(50 + 2);
+        expect(sim[2]).toBeCloseTo(5 - HEARTLINE - 0.45, 4);
+      }
+    }
   });
 });
