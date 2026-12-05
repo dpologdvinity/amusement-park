@@ -44,6 +44,13 @@ struct TrainState {
     int lap = 0;
 };
 
+/// Pose of one car: heartline point and orthonormal frame (unit vectors).
+struct CarPose {
+    Vec3 pos;     ///< Heartline point (m).
+    Vec3 tangent; ///< Direction of travel.
+    Vec3 up;      ///< Rider up, perpendicular to `tangent`.
+};
+
 /// Deterministic fixed-step train simulator.
 ///
 /// Lifetime: the simulator stores a reference to @p track, not a copy. The caller must keep the
@@ -97,6 +104,11 @@ class Simulator {
     /// last `set_velocity`/`set_dissipation` refresh).
     [[nodiscard]] int last_implicit_iterations() const { return last_iterations_; }
     [[nodiscard]] const TrainParams &params() const { return params_; }
+    /// Pose of car @p car (0 = lead): `pos` is its heartline point on the track, `tangent` and
+    /// `up` are orthonormal unit vectors (the track tangent, and the track up made exactly
+    /// perpendicular to it).
+    /// @throws std::out_of_range if @p car is outside `[0, params().cars)`.
+    [[nodiscard]] CarPose car_pose(int car) const;
     /// Rider g-forces at the lead car's heartline for the current `(s, v, a)` (see rider.hpp).
     /// @throws std::invalid_argument if `params().gravity` is 0 (the constructor allows it).
     [[nodiscard]] RiderG rider_g() const;

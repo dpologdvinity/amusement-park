@@ -1,6 +1,6 @@
 /**
  * @file baked.cpp
- * @brief Little-endian binary (de)serialization of BakedTrack, format v1.
+ * @brief Little-endian binary (de)serialization of BakedTrack, format v2.
  */
 #include "coaster/baked.hpp"
 
@@ -21,7 +21,7 @@ static_assert(std::numeric_limits<double>::is_iec559, "baked format needs IEEE-7
 namespace {
 
 constexpr std::array<std::uint8_t, 4> kMagic = {'R', 'T', 'R', 'K'};
-constexpr std::uint32_t kVersion = 1;
+constexpr std::uint32_t kVersion = 2;
 constexpr std::size_t kSampleBytes = 19 * sizeof(double);
 constexpr std::size_t kZoneBytes = 1 + (5 * sizeof(double));
 constexpr std::size_t kMarkerMinBytes = 2 + (2 * sizeof(double));
@@ -32,6 +32,7 @@ constexpr std::uint8_t kMaxZoneKind = 4;
 class Writer {
   public:
     void u8(std::uint8_t val) { out_.push_back(val); }
+    void i32(std::int32_t val) { uint_le<4>(static_cast<std::uint32_t>(val)); }
     void u16(std::uint16_t val) { uint_le<2>(val); }
     void u32(std::uint32_t val) { uint_le<4>(val); }
     void f64(double val) { uint_le<8>(std::bit_cast<std::uint64_t>(val)); }
@@ -65,6 +66,9 @@ class Reader {
 
     std::uint8_t u8() { return static_cast<std::uint8_t>(uint_le<1>()); }
     std::uint16_t u16() { return static_cast<std::uint16_t>(uint_le<2>()); }
+    std::int32_t i32() {
+        return static_cast<std::int32_t>(static_cast<std::uint32_t>(uint_le<4>()));
+    }
     std::uint32_t u32() { return static_cast<std::uint32_t>(uint_le<4>()); }
     double f64() { return std::bit_cast<double>(uint_le<8>()); }
     Vec3 vec() {
@@ -156,6 +160,17 @@ std::vector<std::uint8_t> serialize_baked(const BakedTrack &baked) {
         out.f64(mark.s);
         out.f64(mark.target_t_crest);
     }
+    const TrainParams &train = baked.train;
+    out.i32(train.cars);
+    out.i32(train.riders_per_car);
+    out.f64(train.car_mass_empty);
+    out.f64(train.rider_mass);
+    out.f64(train.car_pitch);
+    out.f64(train.com_offset);
+    out.f64(train.mu_r);
+    out.f64(train.cda);
+    out.f64(train.air_density);
+    out.f64(train.gravity);
     return out.take();
 }
 
@@ -165,6 +180,10 @@ BakedTrack parse_baked(std::span<const std::uint8_t> bytes) {
         throw std::runtime_error("parse_baked: bad magic (expected \"RTRK\")");
     }
     const std::uint32_t version = reader.u32();
+    if (version == 1) {
+        throw std::runtime_error("parse_baked: track file version 1 has no train parameters; "
+                                 "rebuild it with trackbuild");
+    }
     if (version != kVersion) {
         throw std::runtime_error("parse_baked: unsupported version " + std::to_string(version));
     }
@@ -225,14 +244,26 @@ BakedTrack parse_baked(std::span<const std::uint8_t> bytes) {
         mark.target_t_crest = reader.f64();
         markers.push_back(std::move(mark));
     }
+    TrainParams train{};
+    train.cars = reader.i32();
+    train.riders_per_car = reader.i32();
+    train.car_mass_empty = reader.f64();
+    train.rider_mass = reader.f64();
+    train.car_pitch = reader.f64();
+    train.com_offset = reader.f64();
+    train.mu_r = reader.f64();
+    train.cda = reader.f64();
+    train.air_density = reader.f64();
+    train.gravity = reader.f64();
     if (reader.remaining() != 0) {
-        throw std::runtime_error("parse_baked: trailing bytes after last marker");
+        throw std::runtime_error("parse_baked: trailing bytes after the train parameters");
     }
 
     try {
         BakedTrack baked{.track = Track(std::move(samples), length),
                          .zones = std::move(zones),
-                         .markers = std::move(markers)};
+                         .markers = std::move(markers),
+                         .train = train};
         for (const Zone &zone : baked.zones) {
             validate_zone(zone, baked.track.length());
         }
@@ -243,6 +274,19 @@ BakedTrack parse_baked(std::span<const std::uint8_t> bytes) {
     } catch (const std::invalid_argument &err) {
         throw std::runtime_error(std::string("parse_baked: ") + err.what());
     }
+}
+
+double station_start_s(const BakedTrack &baked) {
+    const auto station = std::ranges::find_if(
+        baked.zones, [](const Zone &zone) { return zone.kind == ZoneKind::Station; });
+    if (station == baked.zones.end()) {
+        throw std::invalid_argument("station_start_s: the track has no Station zone");
+    }
+    // Midpoint of the station's interval; one that spans the seam (s_begin > s_end) covers
+    // [s_begin, L) and [0, s_end), so its midpoint lies half its length past s_begin.
+    const double length = baked.track.length();
+    const double station_end = station->s_end + (station->s_begin > station->s_end ? length : 0.0);
+    return baked.track.wrap(0.5 * (station->s_begin + station_end));
 }
 
 } // namespace coaster

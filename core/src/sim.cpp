@@ -221,6 +221,19 @@ Simulator::CarPoint Simulator::car_point(double arc) const {
             .d2 = pnt.d2 + (offset * pnt.up_d2)};
 }
 
+CarPose Simulator::car_pose(int car) const {
+    if (car < 0 || car >= params_.cars) {
+        throw std::out_of_range("Simulator::car_pose: car " + std::to_string(car) +
+                                " is outside [0, " + std::to_string(params_.cars) + ")");
+    }
+    // The heartline point is the track point itself; `car_point` shifts it by `com_offset`.
+    const TrackPoint pnt = track_->eval(car_arc(car, state_.s));
+    // Interpolation leaves d1/up only approximately unit and perpendicular: re-orthonormalize.
+    const Vec3 tangent = normalized(pnt.d1);
+    const Vec3 rider_up = normalized(pnt.up - (dot(pnt.up, tangent) * tangent));
+    return {.pos = pnt.pos, .tangent = tangent, .up = rider_up};
+}
+
 void Simulator::refresh_accel() {
     last_iterations_ = 0;
     state_.a = accel_at({.s = state_.s, .v = state_.v, .lap = state_.lap}, state_.a);
