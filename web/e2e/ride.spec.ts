@@ -48,3 +48,22 @@ test('boots, dispatches on Space and toggles the camera without errors', async (
   await expect(page.locator('#error')).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('Space on a focused button presses only that button', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#hud-speed')).toBeAttached({ timeout: 60_000 });
+
+  const camera = page.locator('button[data-command="camera"]');
+  const dispatch = page.locator('button[data-command="dispatch"]');
+  await expect(dispatch).toBeEnabled({ timeout: 60_000 });
+
+  // Tab reaches the buttons; Space on the focused Camera button toggles the camera and must not
+  // also dispatch the train.
+  await camera.focus();
+  await expect(camera).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(camera).toHaveAttribute('aria-pressed', 'true');
+  // The HUD disables Dispatch once the train is sent; allow a few frames (software rendering).
+  await page.waitForTimeout(4_000);
+  await expect(dispatch).toBeEnabled();
+});

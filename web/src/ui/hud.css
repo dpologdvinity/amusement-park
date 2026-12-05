@@ -117,6 +117,12 @@
   background: rgba(60, 60, 90, 0.85);
 }
 
+/* The buttons are in the Tab order, so keyboard focus must be visible over any scene. */
+#hud-buttons button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
 #hud-buttons button[aria-pressed='true'] {
   background: rgba(224, 122, 106, 0.55);
 }

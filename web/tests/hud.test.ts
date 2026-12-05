@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { Hud } from '../src/ui/hud';
-import type { Command } from '../src/ui/controller';
+import { keyEventToCommand, type Command } from '../src/ui/controller';
 import type { SimSnapshot } from '../src/sim/snapshot';
 
 function snap(over: Partial<SimSnapshot> = {}): SimSnapshot {
@@ -94,6 +94,56 @@ describe('Hud', () => {
   });
 
   describe('accessibility', () => {
+    it('keeps every button in the Tab order', () => {
+      const root = document.createElement('div');
+      new Hud(root, () => undefined);
+      const buttons = root.querySelectorAll('button');
+      expect(buttons.length).toBe(6);
+      for (const button of buttons) expect(button.tabIndex).toBeGreaterThanOrEqual(0);
+    });
+
+    it('a focused button takes Space for itself: the page shortcut ignores it', () => {
+      const root = document.createElement('div');
+      document.body.append(root);
+      const pressed: Command[] = []; // what the buttons report
+      const shortcuts: Command[] = []; // what the page-wide key handler would run
+      new Hud(root, (cmd) => pressed.push(cmd));
+      const onKey = (event: KeyboardEvent): void => {
+        const cmd = keyEventToCommand(event);
+        if (cmd !== null) shortcuts.push(cmd);
+      };
+      window.addEventListener('keydown', onKey);
+      try {
+        const camera = root.querySelector<HTMLButtonElement>('button[data-command="camera"]');
+        camera?.focus();
+        expect(document.activeElement).toBe(camera);
+        camera?.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+        expect(shortcuts).toEqual([]); // no dispatch on top of the button's own activation
+        // Browsers then fire a click on that button alone.
+        camera?.click();
+        expect(pressed).toEqual(['camera']);
+        // Off the buttons, Space is still the dispatch shortcut.
+        document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+        expect(shortcuts).toEqual(['dispatch']);
+      } finally {
+        window.removeEventListener('keydown', onKey);
+        root.remove();
+      }
+    });
+
+    it('keeps keyboard focus on a button activated from the keyboard, drops it after a click', () => {
+      const root = document.createElement('div');
+      document.body.append(root);
+      new Hud(root, () => undefined);
+      const button = root.querySelector<HTMLButtonElement>('button[data-command="camera"]');
+      button?.focus();
+      button?.click(); // detail 0: a keyboard (or script) activation
+      expect(document.activeElement).toBe(button);
+      button?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); // a pointer
+      expect(document.activeElement).not.toBe(button);
+      root.remove();
+    });
+
     it('makes the status line a polite live region', () => {
       const root = document.createElement('div');
       new Hud(root, () => undefined);

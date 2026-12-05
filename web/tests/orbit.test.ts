@@ -65,6 +65,37 @@ describe('OrbitFollow', () => {
     orbit.dispose();
   });
 
+  it('reset drops the momentum of a drag so the camera does not keep orbiting', () => {
+    const dom = fakeDom();
+    const camera = new THREE.PerspectiveCamera();
+    const orbit = new OrbitFollow(camera, dom);
+    const target = new THREE.Vector3(0, 10, 0);
+    orbit.update(target);
+    // A quick horizontal drag leaves damped rotation pending.
+    const pointer = (type: string, clientX: number): Event =>
+      Object.assign(new Event(type), {
+        pointerId: 1,
+        pointerType: 'mouse',
+        button: 0,
+        clientX,
+        clientY: 300,
+      });
+    dom.dispatchEvent(pointer('pointerdown', 100));
+    dom.dispatchEvent(pointer('pointermove', 300));
+    dom.dispatchEvent(pointer('pointerup', 300));
+    orbit.update(target);
+    const moving = camera.position.clone();
+    orbit.update(target);
+    expect(camera.position.distanceTo(moving)).toBeGreaterThan(1e-4); // momentum is really there
+
+    orbit.reset();
+    orbit.update(target);
+    const placed = camera.position.clone();
+    for (let frame = 0; frame < 10; frame++) orbit.update(target);
+    expect(camera.position.distanceTo(placed)).toBeLessThan(1e-9);
+    orbit.dispose();
+  });
+
   it('dispose removes every kind of listener it added', () => {
     const dom = fakeDom();
     const added = new Set<string>();

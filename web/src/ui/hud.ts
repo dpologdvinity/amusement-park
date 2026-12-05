@@ -92,7 +92,6 @@ export class Hud {
     for (const { command, label, name, key } of BUTTONS) {
       const button = make(this.bar, 'button');
       button.type = 'button';
-      button.tabIndex = -1; // keys drive the ride; a focused button would also react to Space
       button.dataset['command'] = command;
       button.setAttribute('aria-label', name);
       button.setAttribute('aria-keyshortcuts', key);
@@ -106,7 +105,9 @@ export class Hud {
       const button = target.closest('button');
       const entry = BUTTONS.find((b) => b.command === button?.dataset['command']);
       if (button === null || entry === undefined) return;
-      button.blur();
+      // A pointer click leaves focus on the button, where the next Space would press it again
+      // instead of dispatching, so drop it. A keyboard activation (detail 0) keeps its focus.
+      if (event instanceof MouseEvent && event.detail > 0) button.blur();
       onCommand(entry.command);
     };
     this.bar.addEventListener('click', this.onClick);

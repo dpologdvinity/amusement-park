@@ -4,7 +4,7 @@
  *        the toggles, plus the keyboard map.
  */
 import { describe, expect, it } from 'vitest';
-import { keyToCommand, RideController, canDispatch } from '../src/ui/controller';
+import { keyEventToCommand, keyToCommand, RideController, canDispatch } from '../src/ui/controller';
 import type { RideSim } from '../src/sim/api';
 import type { SimSnapshot } from '../src/sim/snapshot';
 
@@ -197,5 +197,46 @@ describe('keyToCommand', () => {
     expect(keyToCommand('x')).toBeNull();
     expect(keyToCommand('Enter')).toBeNull();
     expect(keyToCommand('')).toBeNull();
+  });
+});
+
+describe('keyEventToCommand', () => {
+  const key = (
+    name: string,
+    over: Partial<Parameters<typeof keyEventToCommand>[0]> = {},
+  ): Parameters<typeof keyEventToCommand>[0] => ({
+    key: name,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    target: { tagName: 'BODY' },
+    ...over,
+  });
+
+  it('maps a plain key press on the page', () => {
+    expect(keyEventToCommand(key(' '))).toBe('dispatch');
+    expect(keyEventToCommand(key('c'))).toBe('camera');
+    expect(keyEventToCommand(key(' ', { target: null }))).toBe('dispatch');
+  });
+
+  it('ignores presses with Ctrl, Meta or Alt held', () => {
+    expect(keyEventToCommand(key('r', { ctrlKey: true }))).toBeNull();
+    expect(keyEventToCommand(key('r', { metaKey: true }))).toBeNull();
+    expect(keyEventToCommand(key('r', { altKey: true }))).toBeNull();
+  });
+
+  it('leaves Space to a focused button, which activates itself natively', () => {
+    expect(keyEventToCommand(key(' ', { target: { tagName: 'BUTTON' } }))).toBeNull();
+  });
+
+  it('still takes the letter shortcuts from a focused button', () => {
+    expect(keyEventToCommand(key('c', { target: { tagName: 'BUTTON' } }))).toBe('camera');
+  });
+
+  it('ignores every key typed into an input, textarea or select', () => {
+    for (const tagName of ['INPUT', 'TEXTAREA', 'SELECT']) {
+      expect(keyEventToCommand(key(' ', { target: { tagName } }))).toBeNull();
+      expect(keyEventToCommand(key('r', { target: { tagName } }))).toBeNull();
+    }
   });
 });

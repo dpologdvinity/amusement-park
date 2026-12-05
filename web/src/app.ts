@@ -27,7 +27,7 @@ import { FrameLoop } from './frameLoop';
 import { Teardown } from './teardown';
 import { CoasterSim, fetchTrack } from './sim/api';
 import { FixedStepLoop } from './sim/loop';
-import { keyToCommand, RideController, type Command } from './ui/controller';
+import { keyEventToCommand, RideController, type Command } from './ui/controller';
 import { Hud } from './ui/hud';
 import { composerTargetOptions } from './renderTarget';
 import { cappedPixelRatio, ViewportWatch } from './viewport';
@@ -183,10 +183,9 @@ export class App {
         this.resize();
       };
       this.onKeyDown = (event: KeyboardEvent): void => {
-        if (event.ctrlKey || event.metaKey || event.altKey) return;
-        const cmd = keyToCommand(event.key);
+        const cmd = keyEventToCommand(event);
         if (cmd === null) return;
-        event.preventDefault(); // Space must not scroll or press a focused button
+        event.preventDefault(); // Space must not scroll the page
         if (!event.repeat) this.apply(cmd);
       };
       window.addEventListener('resize', this.onResize);

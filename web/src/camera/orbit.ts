@@ -47,9 +47,15 @@ export class OrbitFollow {
   /**
    * Forget the previous target. The next `update` re-places the camera at the initial offset from
    * the new target, so a stale target (from before a camera switch or a restart) cannot make the
-   * view jump.
+   * view jump. Also discards drag momentum still pending from damping, so the re-placed camera
+   * does not keep orbiting.
    */
   reset(): void {
+    // With damping off, `update` applies what is left of the drag and zeroes it; the camera is
+    // re-placed by the next `update`, so that final nudge is never seen.
+    this.controls.enableDamping = false;
+    this.controls.update();
+    this.controls.enableDamping = true;
     this.placed = false;
   }
 

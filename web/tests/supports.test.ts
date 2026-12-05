@@ -145,9 +145,13 @@ function crossingLines(offset: number): SyntheticTrack {
 }
 
 /** Plan supports for `crossingLines`, with the lower track optionally a Chain zone (catwalk). */
-function planCrossing(offset: number, lowerIsChain: boolean): ReturnType<typeof planSupports> {
+function planCrossing(
+  offset: number,
+  lowerIsChain: boolean,
+  chain: ZoneRange = { kind: 'Chain', sBegin: 0, sEnd: 200 },
+): ReturnType<typeof planSupports> {
   const track = crossingLines(offset);
-  const zones: ZoneRange[] = lowerIsChain ? [{ kind: 'Chain', sBegin: 0, sEnd: 200 }] : [];
+  const zones: ZoneRange[] = lowerIsChain ? [chain] : [];
   return planSupports(
     track.samples,
     HEARTLINE,
@@ -190,6 +194,34 @@ describe('support footprint clearance', () => {
   it('still clears a lower Chain zone out to the catwalk, footprint and margin (about 3.3 m)', () => {
     expect(upperLattices(planCrossing(3.2, true)).every((t) => t.base[2] > GROUND)).toBe(true);
     expect(upperLattices(planCrossing(3.5, true)).every((t) => t.base[2] === GROUND)).toBe(true);
+  });
+});
+
+describe('support footprint clearance under a Chain zone that wraps the seam', () => {
+  // Chain [150, 50) on the 400 m lap covers the lower track over x in [150, 200) and [0, 50).
+  // A tower 2.2 m off the axis clears the plain 0.8 m train envelope but not the 1.95 m catwalk.
+  const wrapping: ZoneRange = { kind: 'Chain', sBegin: 150, sEnd: 50 };
+  const towers = (xMin: number, xMax: number): ReturnType<typeof planSupports> =>
+    upperLattices(planCrossing(2.2, true, wrapping)).filter(
+      (tower) => tower.top[0] > xMin && tower.top[0] < xMax,
+    );
+
+  it('shortens towers over the part of the zone after the seam (s in [0, 50))', () => {
+    const near = towers(30, 45);
+    expect(near.length).toBeGreaterThan(0);
+    for (const tower of near) expect(tower.base[2]).toBeGreaterThanOrEqual(10 + LOWER_CLEARANCE);
+  });
+
+  it('shortens towers over the part of the zone before the seam (s in [150, 200))', () => {
+    const near = towers(155, 170);
+    expect(near.length).toBeGreaterThan(0);
+    for (const tower of near) expect(tower.base[2]).toBeGreaterThanOrEqual(10 + LOWER_CLEARANCE);
+  });
+
+  it('leaves towers over the lower track outside the zone alone', () => {
+    const clear = towers(60, 140);
+    expect(clear.length).toBeGreaterThan(0);
+    expect(clear.every((tower) => tower.base[2] === GROUND)).toBe(true);
   });
 });
 

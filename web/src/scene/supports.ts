@@ -24,6 +24,7 @@ import {
   SPINE_RADIUS,
   railFrame,
   styleAt,
+  styleRanges,
   type TrackStyleRange,
 } from './trackMesh';
 
@@ -132,7 +133,12 @@ export function planSupports(
     return [];
   }
   const grid = buildGrid(samples);
-  const chains = zones.filter((zone) => zone.kind === 'Chain');
+  // Chain zones as `ladder` ranges (styleRanges splits a zone that wraps the seam in two and
+  // styleAt tests them half-open, like the sim), so catwalk membership of a sample is one lookup.
+  const catwalks = styleRanges(
+    zones.filter((zone) => zone.kind === 'Chain'),
+    trackLength,
+  );
   const specs: SupportSpec[] = [];
 
   for (let i = 0; i < n; i++) {
@@ -166,9 +172,8 @@ export function planSupports(
             continue;
           }
           const sj = samples.s[j] ?? 0;
-          const envelope = chains.some((zone) => sj >= zone.sBegin && sj <= zone.sEnd)
-            ? CATWALK_REACH
-            : TRAIN_HALF_WIDTH;
+          const envelope =
+            styleAt(catwalks, sj, trackLength) === 'ladder' ? CATWALK_REACH : TRAIN_HALF_WIDTH;
           const z = samples.pos[3 * j + 2] ?? 0;
           const distance = Math.hypot(
             (samples.pos[3 * j] ?? 0) - top[0],
