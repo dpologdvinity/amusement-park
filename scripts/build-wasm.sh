@@ -2,7 +2,9 @@
 # Build the C ABI to WebAssembly with Emscripten and copy it to web/src/wasm/generated/.
 # Installs and activates the emsdk version pinned in wasm/EMSDK_VERSION under ~/.cache/emsdk
 # (override with EMSDK_DIR) if it is missing; emsdk itself is cloned at the git tag of that same
-# version, so one file pins both the SDK scripts and the toolchain. CI caches EMSDK_DIR.
+# version, so one file pins both the SDK scripts and the toolchain; an older checkout already in
+# EMSDK_DIR is moved to that tag first (its release list would not know a newer version). CI
+# caches EMSDK_DIR.
 # Usage: scripts/build-wasm.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -13,6 +15,11 @@ emsdk_dir="${EMSDK_DIR:-$HOME/.cache/emsdk}"
 if [ ! -x "$emsdk_dir/emsdk" ]; then
     # emsdk tags its releases with the Emscripten version number (e.g. 7.0.3).
     git clone --depth 1 --branch "$version" https://github.com/emscripten-core/emsdk.git "$emsdk_dir"
+elif [ -d "$emsdk_dir/.git" ] &&
+    [ "$(git -C "$emsdk_dir" describe --tags --exact-match 2> /dev/null || true)" != "$version" ]; then
+    # A checkout at another version (a bumped wasm/EMSDK_VERSION): select the pinned tag.
+    git -C "$emsdk_dir" fetch --depth 1 origin tag "$version"
+    git -C "$emsdk_dir" checkout --quiet "$version"
 fi
 # Install is idempotent; activate writes the config that emsdk_env.sh reads.
 "$emsdk_dir/emsdk" install "$version"

@@ -10,8 +10,10 @@
  *    `coaster_step`, which fails (nonzero) so a caller that steps nothing is told.
  *    A failed `coaster_load` keeps the previously loaded ride, if any.
  *  - Pointers returned by the `coaster_snapshot`, `coaster_track_samples` and `coaster_zones`
- *    calls point into memory owned by the ABI. They stay valid until the next `coaster_load`
- *    (track samples and zones) or the next `coaster_snapshot` call (the snapshot buffer).
+ *    calls point into memory owned by the ABI. Track-sample and zone pointers stay valid until
+ *    the next successful `coaster_load`. The snapshot pointer stays valid until the next
+ *    `coaster_snapshot` call or the next successful `coaster_load`, whichever comes first (a
+ *    load destroys the old ride and its snapshot buffer). A failed load changes none of them.
  *  - All lengths are in metres, times in seconds, speeds in m/s, with x = east, y = north,
  *    z = up. Physics runs in fixed steps of 0.001 s (`Simulator::kDt`).
  *
@@ -20,7 +22,7 @@
  *   [8] active_zone_mask (bit `kind` set for each force zone acting on the train; Station = 4),
  *   [9] at_rest_in_station (0/1: lead car in a Station zone and |v| < Simulator::kStillSpeed),
  *   [10] dispatched (0/1), [11] car_count,
- *   [12] ride_complete (0/1: a lap done and stopped in the station for the required time),
+ *   [12] ride_complete (0/1: at rest in the station after a full lap from dispatch),
  *   then car i (0 = lead) at `COASTER_SNAP_HEADER + 9 * i`: position xyz, tangent xyz, up xyz of
  * its heartline point.
  */
