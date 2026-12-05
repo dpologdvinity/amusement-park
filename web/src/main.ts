@@ -1,12 +1,10 @@
 /**
  * @file main.ts
- * @brief Bootstrap: show a loading message, load the baked track and the WASM physics, then show
- *        the app. Any failure replaces the page with the full-page `#error` naming the cause;
+ * @brief Bootstrap: show a loading message, start the `App` (WebGL check, baked track, WASM
+ *        physics, scene), then show it. Any failure replaces the page with the full-page `#error` naming the cause;
  *        the user never sees a blank canvas.
  */
-import { CoasterSim, fetchTrack } from './sim/api';
-
-const TRACK_URL = 'ride-of-steel.trk';
+import { App } from './app';
 
 function element(id: string): HTMLElement {
   const found = document.getElementById(id);
@@ -31,11 +29,9 @@ function showError(err: unknown): void {
 }
 
 async function start(): Promise<void> {
-  const sim = await CoasterSim.load(await fetchTrack(TRACK_URL));
-  sim.reset();
-  const app = element('app');
-  app.textContent = `Track loaded: ${sim.trackLength.toFixed(0)} m, ${sim.zones.length} zones.`;
-  app.hidden = false;
+  const root = element('app');
+  await App.start(root);
+  root.hidden = false;
   element('loading').hidden = true;
 }
 
