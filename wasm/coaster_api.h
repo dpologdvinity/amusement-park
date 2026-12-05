@@ -14,14 +14,14 @@
  *  - All lengths are in metres, times in seconds, speeds in m/s, with x = east, y = north,
  *    z = up. Physics runs in fixed steps of 0.001 s (`Simulator::kDt`).
  *
- * Snapshot layout (doubles, `coaster_snapshot_len()` of them, `kSnapshotHeader + 9 * cars`):
+ * Snapshot layout (doubles, `coaster_snapshot_len()` of them, `COASTER_SNAP_HEADER + 9 * cars`):
  *   [0] t, [1] s, [2] v, [3] a, [4] lap, [5] g_vertical, [6] g_lateral, [7] g_longitudinal,
  *   [8] active_zone_mask (bit `kind` set for each force zone acting on the train; Station = 4),
  *   [9] at_rest_in_station (0/1: lead car in a Station zone and |v| < Simulator::kStillSpeed),
  *   [10] dispatched (0/1), [11] car_count,
  *   [12] ride_complete (0/1: a lap done and stopped in the station for the required time),
- *   then car i (0 = lead) at `kSnapshotHeader + 9 * i`: position xyz, tangent xyz, up xyz of its
- *   heartline point.
+ *   then car i (0 = lead) at `COASTER_SNAP_HEADER + 9 * i`: position xyz, tangent xyz, up xyz of
+ * its heartline point.
  */
 #ifndef COASTER_API_H
 #define COASTER_API_H
@@ -63,7 +63,8 @@ void coaster_reset(void);
 /// station, not yet dispatched since the last reset, and the ride is not complete.
 int coaster_dispatch(void);
 /// Advance @p n >= 0 fixed physics steps (n <= 0 does nothing). A step that fails stops the
-/// run and records `coaster_last_error()`.
+/// run and records `coaster_last_error()`. The call blocks for the whole of @p n (about 3 ms per
+/// 1000 steps natively), so callers must cap it (the web loop runs at most 250 per frame).
 void coaster_step(int n);
 /// Refresh and return the snapshot buffer, or NULL before a successful load.
 const double *coaster_snapshot(void);

@@ -43,23 +43,6 @@ std::vector<double> snap() {
 
 } // namespace
 
-TEST_CASE("pre-load calls are safe no-ops") {
-    // Runs first (doctest runs cases in definition order within a process, and ctest runs each
-    // case in its own process), so no ride is loaded yet.
-    CHECK(coaster_snapshot() == nullptr);
-    CHECK(coaster_snapshot_len() == 0);
-    CHECK(coaster_track_sample_count() == 0);
-    CHECK(coaster_track_samples() == nullptr);
-    CHECK(coaster_zone_count() == 0);
-    CHECK(coaster_zones() == nullptr);
-    CHECK(coaster_track_length() == 0.0);
-    CHECK(coaster_dispatch() == 0);
-    coaster_reset();
-    coaster_step(100);
-    CHECK(coaster_last_error() != nullptr);
-    CHECK(coaster_heartline_height() == coaster::kHeartlineHeight);
-}
-
 TEST_CASE("load succeeds and sizes the snapshot for 8 cars") {
     fresh();
     CHECK(coaster_snapshot_len() == 13 + 9 * 8);
@@ -159,4 +142,41 @@ TEST_CASE("track samples and zones are exposed") {
     REQUIRE(z != nullptr);
     CHECK(z[0] == static_cast<double>(baked.zones[0].kind));
     CHECK(coaster_track_length() == baked.track.length());
+}
+
+TEST_CASE("dispatch is refused once the ride is complete") {
+    fresh();
+    REQUIRE(coaster_dispatch() == 1);
+    bool complete = false;
+    for (int chunk = 0; chunk < 600 && !complete; ++chunk) {
+        coaster_step(1000);
+        complete = snap()[COASTER_SNAP_RIDE_COMPLETE] == 1.0;
+    }
+    REQUIRE(complete);
+    CHECK(snap()[COASTER_SNAP_AT_REST_IN_STATION] == 1.0);
+    CHECK(coaster_dispatch() == 0);
+}
+
+TEST_CASE("a failed load keeps the previous ride working") {
+    fresh();
+    const std::uint8_t junk[8] = {0};
+    REQUIRE(coaster_load(junk, sizeof junk) != 0);
+    CHECK(coaster_dispatch() == 1);
+    coaster_step(2000);
+    CHECK(snap()[COASTER_SNAP_T] == doctest::Approx(2.0));
+    CHECK(snap()[COASTER_SNAP_V] != 0.0);
+    CHECK(coaster_track_sample_count() > 0);
+}
+
+TEST_CASE("loading twice in a row works") {
+    fresh();
+    REQUIRE(coaster_dispatch() == 1);
+    coaster_step(1000);
+    fresh();
+    const auto s = snap();
+    CHECK(s[COASTER_SNAP_T] == 0.0);
+    CHECK(s[COASTER_SNAP_DISPATCHED] == 0.0);
+    CHECK(coaster_dispatch() == 1);
+    coaster_step(1000);
+    CHECK(snap()[COASTER_SNAP_T] == doctest::Approx(1.0));
 }

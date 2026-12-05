@@ -51,6 +51,7 @@ struct Ride {
 struct Globals {
     std::unique_ptr<Ride> ride;
     std::string error;
+    const char *fallback_error = nullptr; ///< Static message if `error` could not be stored.
 };
 
 Globals &globals() {
@@ -140,84 +141,108 @@ void fill_snapshot(Ride &ride) {
     }
 }
 
+/// Record @p message as the last error. Allocation failure while storing it falls back to a
+/// static message, so reporting an error never throws.
+void record_error(const char *message) noexcept {
+    try {
+        globals().error = message;
+    } catch (...) {
+        globals().error.clear();
+        globals().error.shrink_to_fit();
+        globals().fallback_error = "out of memory while recording an error";
+    }
+}
+
+/// Run @p body; if it throws anything, record the error and return @p failure. No exception
+/// escapes, which matters under WebAssembly where one would trap the module.
+template <typename Body, typename Result> Result guard(Body body, Result failure) noexcept {
+    try {
+        return body();
+    } catch (const std::exception &e) {
+        record_error(e.what());
+    } catch (...) {
+        record_error("unknown error");
+    }
+    return failure;
+}
+
 } // namespace
 
 extern "C" {
 
 int coaster_load(const uint8_t *trk, size_t len) {
-    try {
-        if (trk == nullptr && len != 0) {
-            throw std::runtime_error("coaster_load: null buffer with nonzero length");
-        }
-        auto ride = std::make_unique<Ride>();
-        ride->baked = std::make_unique<BakedTrack>(
-            coaster::parse_baked(std::span<const std::uint8_t>(trk, len)));
-        ride->sim = make_sim(*ride->baked);
-        ride->samples = flatten_samples(*ride->baked);
-        ride->zones = flatten_zones(*ride->baked);
-        fill_snapshot(*ride);
-        globals().ride = std::move(ride);
-        return 0;
-    } catch (const std::exception &e) {
-        globals().error = e.what();
-    } catch (...) {
-        globals().error = "unknown error";
-    }
-    return 1;
+    return guard(
+        [&] {
+            if (trk == nullptr && len != 0) {
+                throw std::runtime_error("coaster_load: null buffer with nonzero length");
+            }
+            auto ride = std::make_unique<Ride>();
+            ride->baked = std::make_unique<BakedTrack>(
+                coaster::parse_baked(std::span<const std::uint8_t>(trk, len)));
+            ride->sim = make_sim(*ride->baked);
+            ride->samples = flatten_samples(*ride->baked);
+            ride->zones = flatten_zones(*ride->baked);
+            fill_snapshot(*ride);
+            globals().ride = std::move(ride);
+            return 0;
+        },
+        1);
 }
 
-const char *coaster_last_error(void) { return globals().error.c_str(); }
+const char *coaster_last_error(void) {
+    const Globals &state = globals();
+    return state.error.empty() && state.fallback_error != nullptr ? state.fallback_error
+                                                                  : state.error.c_str();
+}
 
 void coaster_reset(void) {
-    if (!globals().ride) {
-        return;
-    }
-    try {
-        globals().ride->sim = make_sim(*globals().ride->baked);
-    } catch (const std::exception &e) {
-        globals().error = e.what();
-    }
+    guard(
+        [] {
+            if (globals().ride) {
+                globals().ride->sim = make_sim(*globals().ride->baked);
+            }
+            return 0;
+        },
+        0);
 }
 
 int coaster_dispatch(void) {
-    if (!globals().ride) {
-        return 0;
-    }
-    try {
-        const Simulator &sim = *globals().ride->sim;
-        if (sim.dispatched() || sim.stopped_in_station() || !at_rest_in_station(sim)) {
-            return 0;
-        }
-        globals().ride->sim->dispatch();
-        return 1;
-    } catch (const std::exception &e) {
-        globals().error = e.what();
-    }
-    return 0;
+    return guard(
+        [] {
+            if (!globals().ride) {
+                return 0;
+            }
+            Simulator &sim = *globals().ride->sim;
+            if (sim.dispatched() || sim.stopped_in_station() || !at_rest_in_station(sim)) {
+                return 0;
+            }
+            sim.dispatch();
+            return 1;
+        },
+        0);
 }
 
 void coaster_step(int n) {
-    if (!globals().ride || n <= 0) {
-        return;
-    }
-    try {
-        globals().ride->sim->step_n(n);
-    } catch (const std::exception &e) {
-        globals().error = e.what();
-    }
+    guard(
+        [n] {
+            if (globals().ride && n > 0) {
+                globals().ride->sim->step_n(n);
+            }
+            return 0;
+        },
+        0);
 }
 
 const double *coaster_snapshot(void) {
-    if (!globals().ride) {
-        return nullptr;
-    }
-    try {
-        fill_snapshot(*globals().ride);
-        return globals().ride->snapshot.data();
-    } catch (const std::exception &e) {
-        globals().error = e.what();
-    }
-    return nullptr;
+    return guard(
+        []() -> const double * {
+            if (!globals().ride) {
+                return nullptr;
+            }
+            fill_snapshot(*globals().ride);
+            return globals().ride->snapshot.data();
+        },
+        static_cast<const double *>(nullptr));
 }
 
 int coaster_snapshot_len(void) {

@@ -14,8 +14,9 @@ fi
 # Install is idempotent; activate writes the config that emsdk_env.sh reads.
 "$emsdk_dir/emsdk" install "$version"
 "$emsdk_dir/emsdk" activate "$version"
-# shellcheck disable=SC1091
-EMSDK_QUIET=1 source "$emsdk_dir/emsdk_env.sh"
+# construct_env prints the PATH and EMSDK variable exports for the active SDK; evaluating it
+# avoids sourcing emsdk_env.sh.
+eval "$(EMSDK_QUIET=1 "$emsdk_dir/emsdk" construct_env)"
 
 emcmake cmake --preset wasm
 cmake --build --preset wasm

@@ -73,3 +73,9 @@ target_include_directories(api_tests PRIVATE ${PROJECT_SOURCE_DIR}/third_party)
 target_compile_definitions(api_tests PRIVATE RIDE_TRK_PATH="${RIDE_TRK_PATH}")
 add_dependencies(api_tests ride_of_steel_trk)
 doctest_discover_tests(api_tests TEST_PREFIX "api: ")
+
+# Pre-load behaviour needs a process that never loads a ride, so it is its own executable.
+add_executable(api_preload_tests api/test_coaster_api_preload.cpp)
+target_link_libraries(api_preload_tests PRIVATE coaster_api coaster_core)
+target_include_directories(api_preload_tests PRIVATE ${PROJECT_SOURCE_DIR}/third_party)
+doctest_discover_tests(api_preload_tests TEST_PREFIX "api: ")
