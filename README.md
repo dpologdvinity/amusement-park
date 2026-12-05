@@ -62,7 +62,8 @@ step, C10 completion) are always hard; `--gates` also makes the calibration targ
 (top speed) is only reported until better energy-loss data exists: with the sourced losses a
 62.5 m drop can't lose the ~13% that 73 mph implies. Exit code 1 means a hard check failed, 2 a
 usage, I/O, validation or track-build error (including a profile whose train stalls while the
-banking is solved). The same invariants run as
+banking is solved). `--json` prints the scorecard as one JSON document (every check's id, hard,
+pass and detail, plus the measured `max_speed_mps`) instead of the table. The same invariants run as
 `tools_tests` in `ctest`, and CI prints the scorecard.
 The first calibration pass, its scorecard and the targets still out of reach are in
 [docs/research/calibration-report.md](docs/research/calibration-report.md).

@@ -1,10 +1,13 @@
 /**
  * @file main.cpp
- * @brief `calibrate --osm <geojson> --profile <json> [--gates]`: build the track from the OSM
- *        export and the profile, ride it once and print the spec section 8 scorecard
+ * @brief `calibrate --osm <geojson> --profile <json> [--gates] [--json]`: build the track from the
+ * OSM export and the profile, ride it once and print the spec section 8 scorecard
  *        (`id | hard | PASS/FAIL | detail`), then the marker timeline (measured vs target
  *        `t_crest`). The build is `trackgen::build_track_from_text` and simulation and scoring
  *        live in scorecard.cpp; this file only parses arguments and does the file I/O.
+ *
+ * With `--json` stdout is instead one JSON document (every check's id, hard, pass and detail,
+ * plus the measured `max_speed_mps`) for tools such as the web build.
  *
  * The track is always built in-process from the same profile that supplies the train (ruling
  * FR-calib): there is no `--trk` input, so a stale baked track can never be scored against a
@@ -41,6 +44,7 @@ struct Args {
     std::string osm;
     std::string profile;
     bool gates = false;
+    bool json = false;
 };
 
 /// Read a whole file. @throws std::runtime_error if it can't be opened or read.
@@ -66,6 +70,10 @@ Args parse_args(std::span<char *> argv) {
             args.gates = true;
             continue;
         }
+        if (flag == "--json") {
+            args.json = true;
+            continue;
+        }
         std::string *target = nullptr;
         if (flag == "--osm") {
             target = &args.osm;
@@ -81,7 +89,8 @@ Args parse_args(std::span<char *> argv) {
         *target = argv[++i];
     }
     if (args.osm.empty() || args.profile.empty()) {
-        throw std::invalid_argument("usage: calibrate --osm <geojson> --profile <json> [--gates]");
+        throw std::invalid_argument(
+            "usage: calibrate --osm <geojson> --profile <json> [--gates] [--json]");
     }
     return args;
 }
@@ -136,8 +145,12 @@ int main(int argc, char **argv) {
 
         const auto run = coaster::calibrate::run_ride(built.baked, built.profile.train);
         const auto checks = coaster::calibrate::score(run, built.baked, args.gates);
-        print_scorecard(checks, std::cout);
-        print_timeline(run, built.baked, std::cout);
+        if (args.json) {
+            std::cout << coaster::calibrate::scorecard_json(checks, run) << '\n';
+        } else {
+            print_scorecard(checks, std::cout);
+            print_timeline(run, built.baked, std::cout);
+        }
         return coaster::calibrate::hard_checks_pass(checks) ? 0 : kHardFailExit;
     } catch (const std::exception &err) {
         std::cerr << "calibrate: " << err.what() << '\n';

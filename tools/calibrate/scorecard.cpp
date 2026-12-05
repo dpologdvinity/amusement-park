@@ -39,6 +39,7 @@
 #include "coaster/rider.hpp"
 #include "coaster/sim.hpp"
 #include "coaster/stall.hpp"
+#include "nlohmann/json.hpp"
 
 namespace coaster::calibrate {
 namespace {
@@ -392,6 +393,16 @@ std::vector<Check> score(const RideRun &run, const BakedTrack &baked, bool calib
         "max g step, zone acting " + fixed(run.max_zone_g_step, 4) + " g (<= 0.5)");
     add(out, "C10", true, run.completed, run.completed ? "stopped in the station" : run.failure);
     return out;
+}
+
+std::string scorecard_json(const std::vector<Check> &checks, const RideRun &run) {
+    nlohmann::json listed = nlohmann::json::array();
+    for (const Check &chk : checks) {
+        listed.push_back(
+            {{"id", chk.id}, {"hard", chk.hard}, {"pass", chk.pass}, {"detail", chk.detail}});
+    }
+    const nlohmann::json doc = {{"checks", listed}, {"max_speed_mps", run.max_speed}};
+    return doc.dump();
 }
 
 bool hard_checks_pass(const std::vector<Check> &checks) {

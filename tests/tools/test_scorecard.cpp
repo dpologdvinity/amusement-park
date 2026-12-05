@@ -8,6 +8,7 @@
  */
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
@@ -19,6 +20,7 @@
 #include "coaster/baked.hpp"
 #include "doctest/doctest.h"
 #include "fixtures.hpp"
+#include "nlohmann/json.hpp"
 #include "support/test_tracks.hpp"
 #include "trackgen/bake.hpp"
 #include "trackgen/plan.hpp"
@@ -297,4 +299,22 @@ TEST_CASE("run_ride reports a stall on a profile whose Hill 2 crest is raised to
     CHECK(stall_s > s_of("drop_bottom"));
     CHECK(stall_s < s_of("hill2_crest"));
     CHECK_FALSE(find(score(run, baked, false), "C10").pass);
+}
+
+TEST_CASE("scorecard_json lists every check and the measured top speed") {
+    const BakedTrack baked = marker_track();
+    RideRun run = good_run();
+    run.max_g_step = 0.9; // fails C9
+    const std::vector<Check> checks = score(run, baked, false);
+    const auto doc = nlohmann::json::parse(coaster::calibrate::scorecard_json(checks, run));
+    CHECK(doc.at("max_speed_mps").get<double>() == doctest::Approx(73.0 * kMph));
+    const auto &listed = doc.at("checks");
+    REQUIRE(listed.size() == checks.size());
+    for (std::size_t i = 0; i < checks.size(); ++i) {
+        CHECK(listed.at(i).at("id").get<std::string>() == checks.at(i).id);
+        CHECK(listed.at(i).at("hard").get<bool>() == checks.at(i).hard);
+        CHECK(listed.at(i).at("pass").get<bool>() == checks.at(i).pass);
+        CHECK(listed.at(i).at("detail").get<std::string>() == checks.at(i).detail);
+    }
+    CHECK_FALSE(doc.at("checks").at(0).is_null());
 }
